@@ -24,50 +24,26 @@
      服务端用 service key 查 wall_candidates，确认该照片 status='ok' 才签发 15 分钟 URL。
      原 anon 直签方案下，任何人拿到公开 key 即可对【待审/已拒/孤儿】照片签名读取，
      "先审后显"只是 UI 承诺。Edge 不可达时照片区降级为空——宁可失败关闭，不可静默放行。 */
-  /* [R7] 签名模式自适应：Edge 已部署 → 走服务端校验（安全）；
-     未部署（404）→ 回退 anon 直签，保证照片不白屏。部署后新开页面自动切回 Edge。 */
-  var __signMode=null;
-  async function directSign(paths,out){
-    var s2=getSB(); if(!s2)return out;
-    try{
-      var r=await s2.storage.from("wall-photos").createSignedUrls(paths,900);
-      if(!r.error){
-        (r.data||[]).forEach(function(d){var u=d.signedUrl||"";if(u&&!/^https?:/.test(u))u=SUPA_URL+"/storage/v1"+u;if(u)out[d.path]=u;});
-        return out;
-      }
-      for(var i=0;i<paths.length;i++){
-        var one=await s2.storage.from("wall-photos").createSignedUrl(paths[i],900);
-        if(one.error)continue;
-        var u0=(one.data&&one.data.signedUrl)||"";
-        if(u0&&!/^https?:/.test(u0))u0=SUPA_URL+"/storage/v1"+u0;
-        if(u0)out[paths[i]]=u0;
-      }
-    }catch(e){console.warn("directSign",e)}
-    return out;
-  }
+  /* [R16] 照片签名只走 wall-photo-sign（服务端校验候选 status='ok' 才签发）。
+     原 [R7] "Edge 不通就回退 anon 直签" 属 fail-open：既违背"先审后显"的承诺，
+     也会在 Edge 偶发失败一次后把整页钉死在直签模式。sql/03 执行后匿名直签已被收回，
+     这里改为纯 Edge、失败即不显示（fail closed），并去掉 directSign 代码。 */
   async function edgeSign(paths){
     var out={};
     if(!paths||!paths.length)return out;
-    if(__signMode!=="direct"){
-      var r=null;
-      try{
-        r=await fetch(SUPA_URL+"/functions/v1/wall-photo-sign",{
-          method:"POST",
-          headers:{"Content-Type":"application/json",apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY},
-          body:JSON.stringify({paths:paths})
-        });
-      }catch(e){}
-      if(r&&r.ok){
-        try{
-          var j=await r.json();
-          if(j&&j.ok){__signMode="edge";var u=j.urls||{};for(var k in u)out[k]=u[k];return out;}
-        }catch(e){}
-      }
-      if(__signMode==="edge")return out;
-      __signMode="direct";
-    }
-    return directSign(paths,out);
+    try{
+      var r=await fetch(SUPA_URL+"/functions/v1/wall-photo-sign",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY},
+        body:JSON.stringify({paths:paths})
+      });
+      if(!r||!r.ok)return out;
+      var j=await r.json();
+      if(j&&j.ok){var u=j.urls||{};for(var k in u)out[k]=u[k];}
+    }catch(e){}
+    return out;
   }
+
   async function signPhotos(rows){
     var out={};
     var rels=(rows||[]).filter(function(p){return p&&p.photo_url&&p.photo_url.trim()!==""&&!/^https?:/.test(p.photo_url);}).map(function(p){return p.photo_url;});
