@@ -172,7 +172,7 @@ function onFab(){
       tip('装不动就点「📋 复制网址」发自己，用 Chrome / Edge 打开再装。'));
   }
 
-  function toast(t){var el=document.createElement('div');el.textContent=t;el.style.cssText='position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2b1220;color:#fff;padding:11px 20px;border-radius:999px;z-index:99999;font-size:14px;box-shadow:0 6px 20px rgba(43,18,32,.4)';document.body.appendChild(el);setTimeout(function(){el.remove();},3200);}
+  function toast(t){var el=document.createElement('div');el.id='pwaToast';el.textContent=t;el.style.cssText='position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2b1220;color:#fff;padding:11px 20px;border-radius:999px;z-index:99999;font-size:14px;box-shadow:0 6px 20px rgba(43,18,32,.4)';document.body.appendChild(el);setTimeout(function(){el.remove();},3200);}
 
   /* 入口：Chrome/Edge 等原生环境 → 4s 兜底出按钮（系统没弹框也点一下能装）；
      其他环境（国产/微信/苹果/电脑）→ 2s 出按钮（图文 + 一键复制网址） */

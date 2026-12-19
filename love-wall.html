@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="表白墙">
-  <script src="assets/pwa.js?v=8"></script>
+  <script src="assets/pwa.js?v=9"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="preconnect" href="https://dpceuvqtwvhoipxhozxz.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://dpceuvqtwvhoipxhozxz.supabase.co">
@@ -382,7 +382,7 @@ body.dark #toTop{background:rgba(42,16,24,.9);color:#ff8fa3;border-color:rgba(25
 body{overscroll-behavior-y:contain;-webkit-text-size-adjust:100%}
 </style>
 <!-- 液态玻璃主题层：放在所有内联样式之后，确保逐层覆盖且不改变布局 -->
-<link rel="stylesheet" href="assets/glass.css?v=1">
+<link rel="stylesheet" href="assets/glass.css?v=2">
 <link rel="preconnect" href="https://dpceuvqtwvhoipxhozxz.supabase.co">
   <link rel="dns-prefetch" href="https://dpceuvqtwvhoipxhozxz.supabase.co">
 <style>
@@ -515,7 +515,8 @@ body.dark .reason-opt.on{background:#3a1520;border-color:#ff8fab;color:#ff8fab}
 body.dark .reason-text{background:#241a1f;border-color:#3a2a32;color:#f6e9ee}
 body.dark .reason-acts button{background:#241a1f;border-color:#3a2a32;color:#f6e9ee}
 </style>
-  </head><body>
+  <script src="assets/tabbar.js?v=1" defer></script>
+</head><body>
 <div id="netBar" class="net-bar" role="status" aria-live="polite"></div>
 <nav class="nav"><div class="nav-in"><span class="brand"><img class="brand-ico" src="icon-48.png" alt="重庆第二外国语学校"> 校园墙<small>· 重庆第二外国语学校</small></span><a class="nl" href="index.html">🏠 总入口</a><a class="nl" href="xiaohua-wall.html">🌸 校花</a><a class="nl" href="xiaocao-wall.html">🌿 校草</a><a class="nl cur" href="love-wall.html">❤️ 表白</a><a class="nl" href="lost-found.html">🔍 寻物</a></div></nav>
 
@@ -552,7 +553,7 @@ body.dark .reason-acts button{background:#241a1f;border-color:#3a2a32;color:#f6e
     </div>
     <div class="row">
       <div class="field"><label>你的昵称</label><input id="inName" placeholder="匿名可不填" maxlength="12"></div>
-      <div class="field"><label>表白对象（昵称，勿用真实全名）</label><input id="inTo" placeholder="对象昵称（≤4字，建议匿名昵称）" maxlength="4"></div>
+      <div class="field"><label>表白对象（≤4字昵称）</label><input id="inTo" placeholder="对象昵称" maxlength="4"></div>
       <div class="field more-field"><label>年级（202 几级）</label>
         <select id="inYear">
           <option value="2027">2027级</option><option value="2028">2028级</option><option value="2029">2029级</option>
@@ -587,6 +588,7 @@ body.dark .reason-acts button{background:#241a1f;border-color:#3a2a32;color:#f6e
       <span class="chip">谢谢你 🌟</span>
       <span class="chip more-opt-chip">想你了 🌙</span>
     </div>
+    <div class="post-tip" id="postTip">⚠️ 请勿填写手机号、微信号、QQ 号、网址或具体住址——含这些内容的帖子会被系统自动隐藏，需管理员审核后才显示。如需联系，请用班级或校内地点。</div>
     <div class="consent-row" style="display:flex;gap:8px;align-items:flex-start;margin:10px 0 4px;font-size:12px;color:#8a5a68;line-height:1.6"><input type="checkbox" id="inConsent" style="margin-top:2px"><label for="inConsent" style="margin:0">我已了解：本墙公开显示对象的<b>真实姓名</b>与班级，可能被他人看到。请只在<b>自愿</b>情况下发表，勿发布自己或他人的侮辱、骚扰内容；若被表白对象或本人/家长希望下架，可点卡片「⚖️ 申请下架」或举报，管理方会尽快处理并匿名化。</label></div><button class="btn" id="postBtn">贴上表白墙 →</button>
     </div>
   </section>
@@ -1189,16 +1191,32 @@ load().then(function(){
   var rv=0;try{rv=parseInt(sessionStorage.getItem("wallVisitSent")||"0",10)}catch(e){}
   if(!rv){try{sessionStorage.setItem("wallVisitSent","1")}catch(e){}recordVisit();}
 });
-(function(){try{var ch=sb.channel("love-wall-rt").on("postgres_changes",{event:"*",schema:"public",table:"wall"},function(){rt()}).on("postgres_changes",{event:"*",schema:"public",table:"likes"},function(){rt()}).on("postgres_changes",{event:"*",schema:"public",table:"card_gifts"},function(){rt()}).subscribe(function(s){if(s==="CLOSED"||s==="CHANNEL_ERROR"){console.log("realtime",s,", resubscribing");try{window.__wallRt&&window.__wallRt.unsubscribe()}catch(e){}if(__rtReconnects<3){__rtReconnects++;setTimeout(rt,5000)}else{console.log("realtime: max reconnects, fallback to polling")}}else{console.log("realtime:",s)}});window.__wallRt=ch;}catch(e){console.log("realtime init failed, fallback to polling",e)}})();var __rtT=null;let __rtReconnects=0;function rt(){if(document.hidden)return;if(__rtT)return;__rtT=setTimeout(function(){__rtT=null;safeLoad();},3000);}
-/* 轮询与 Realtime 互斥：加冷却，避免 load 并发 + visibilitychange 频繁触发 */
+(function(){
+  /* [R16] sql/02 收口后 anon 不再能读 wall 原表，Realtime 订阅 wall 会被拒/收不到事件。
+     只保留仍公开的 likes / card_gifts 作为「有人互动」的即时刷新信号；
+     新帖、隐藏、恢复靠下方 30 秒轮询 + 切回前台立即刷新兜底（不再做无意义的重连）。 */
+  try{
+    var ch=sb.channel("love-wall-rt")
+      .on("postgres_changes",{event:"*",schema:"public",table:"likes"},function(){rt()})
+      .on("postgres_changes",{event:"*",schema:"public",table:"card_gifts"},function(){rt()})
+      .subscribe(function(s){
+        if(s==="CLOSED"||s==="CHANNEL_ERROR"||s==="TIMED_OUT"){console.log("realtime",s,", polling fallback active");}
+        else{console.log("realtime:",s);}
+      });
+    window.__wallRt=ch;
+  }catch(e){console.log("realtime init failed, polling fallback active",e);}
+})();
+var __rtT=null;
+function rt(){if(document.hidden)return;if(__rtT)return;__rtT=setTimeout(function(){__rtT=null;load();},2500);}
+/* 轮询冷却：避免 load 并发 + visibilitychange 频繁触发；30 秒一次保证新帖/隐藏状态可见 */
 let __lastLoadTs=0;
 function safeLoad(){
   const now=Date.now();
-  if(now-__lastLoadTs<10000)return; // 10s 冷却
+  if(now-__lastLoadTs<8000)return;
   __lastLoadTs=now;
   load();
 }
-setInterval(safeLoad,300000);
+setInterval(safeLoad,30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){safeLoad();loadVisits();}});
 /* ===== [R7] 我的投稿：让作者看到被系统隐藏的内容，并决定是否删除 =====
    为什么要有它：AI 巡检会「先隐藏」，而作者一旦被误判，帖子就从公开墙消失了，
@@ -1289,10 +1307,23 @@ async function fetchMine(){
   var uk=userKey();
   if(!uk) return {rows:[],err:"这台设备没有身份标识"};
   try{
-    var q=await sb.from("wall").select("id,love_msg,target_name,status,created_ts,semantic_review,love_tag")
+    /* [R16] sql/02 收口后 anon 读不到 wall 原表：改走 fn_wall_my_posts(user_key)（SECURITY DEFINER，
+       只返回本机 user_key 自己的 ≤30 条，含被隐藏的）。若 07 号 SQL 还没执行则回退旧直读。 */
+    var q=await sb.rpc("fn_wall_my_posts",{p_user_key:uk});
+    if(q&&!q.error&&Array.isArray(q.data)){
+      return {rows:q.data.filter(function(r){return !isLostRow(r)})};
+    }
+    var e0=q&&q.error;
+    if(e0){
+      var ec=String(e0.code||""); var em=String(e0.message||"");
+      if(!(ec==="PGRST202"||ec==="42883"||/Could not find the function|does not exist/i.test(em))){
+        return {rows:[],err:(em||"读取失败").slice(0,40)};
+      }
+    }
+    var q2=await sb.from("wall").select("id,love_msg,target_name,status,created_ts,semantic_review,love_tag")
       .eq("user_key",uk).order("created_ts",{ascending:false}).limit(30);
-    if(q&&q.error) return {rows:[],err:String(q.error.message||"读取失败").slice(0,40)};
-    return {rows:((q&&q.data)||[]).filter(function(r){return !isLostRow(r)})};
+    if(q2&&q2.error) return {rows:[],err:String(q2.error.message||"读取失败").slice(0,40)};
+    return {rows:((q2&&q2.data)||[]).filter(function(r){return !isLostRow(r)})};
   }catch(e){return {rows:[],err:String((e&&e.message)||"读取失败").slice(0,40)}}
 }
 async function openMine(){

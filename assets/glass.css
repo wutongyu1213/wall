@@ -1,204 +1,554 @@
 /* ==========================================================================
-   glass.css — 液态玻璃主题层（顺序：在所有页面内联样式之后加载，逐层覆盖）
+   glass.css — 液态玻璃主题层 v2「高级版」
    --------------------------------------------------------------------------
-   设计要点
-   1. 只覆盖「表面质感」：背景、边框、阴影、模糊、圆角。绝不改布局属性
-      （display / padding / margin / grid），所以不会打乱任何现有排版。
-   2. 玻璃分层：L1=导航/胶囊，L2=卡片，L3=弹窗。层级越高，模糊与高光越强，
-      形成"景深"，而不是把所有东西糊成一样。
-   3. 性能：backdrop-filter 只用在导航、撰写区、弹窗这些少量元素上；
-      几百张卡片用「半透明底 + 内高光」模拟玻璃，不逐张模糊 —— 否则中低端
-      安卓会掉到 20fps。
-   4. 降级：不支持 backdrop-filter 的浏览器自动退回半透明磨砂，不会变糊。
+   装载顺序：在所有页面内联样式之后加载，逐层覆盖旧样式。
+   设计原则
+   1. 只改「表面质感」与「间距节奏」：背景、边框、阴影、模糊、圆角、字号。
+      不碰 display / grid / flex 方向，所以不会打乱任何现有排版。
+   2. 三层景深：L1 导航（薄透）、L2 卡片（半透明+内高光）、L3 弹窗（厚实）。
+   3. 性能：backdrop-filter 只给导航、弹窗、底部栏等少量元素；
+      大量卡片用「半透明底 + 内高光 + 多层阴影」伪造玻璃，不逐张模糊。
+   4. 降级：不支持 backdrop-filter 时退回高不透明磨砂，绝不糊成一片。
+   5. 每个板块有自己的强调色（--lg-accent），由 tabbar.js 写入 body[data-page]。
+      这样五个页面共用一套玻璃质感，但各有气质，不再是四套色系各说各话。
    ========================================================================== */
 
+/* ---------------------------------------------------------------- 设计令牌 */
 :root{
-  /* 玻璃三档 */
-  --g1-bg: rgba(255,255,255,.58);
-  --g2-bg: rgba(255,255,255,.66);
-  --g3-bg: rgba(255,255,255,.80);
-  --g-brd: rgba(255,255,255,.72);
-  --g-brd-soft: rgba(255,255,255,.45);
-  --g-hi: rgba(255,255,255,.95);          /* 顶部内高光 */
-  --g-shadow: 0 10px 34px rgba(92,32,58,.10), 0 2px 8px rgba(92,32,58,.05);
-  --g-shadow-lg: 0 24px 64px rgba(92,32,58,.16), 0 6px 18px rgba(92,32,58,.07);
-  --g-blur: saturate(180%) blur(22px);
-  --g-blur-sm: saturate(160%) blur(10px);
-  --g-r: 26px;
-  --g-r-sm: 18px;
+  /* ---- 玻璃三档（亮度递增） ---- */
+  --lg-l1: rgba(255,255,255,.62);
+  --lg-l2: rgba(255,255,255,.52);
+  --lg-l3: rgba(255,255,255,.86);
+
+  /* ---- 描边：玻璃边缘是「亮的一圈」，不是灰线 ---- */
+  --lg-brd:      rgba(255,255,255,.72);
+  --lg-brd-soft: rgba(255,255,255,.42);
+  --lg-brd-dark: rgba(92,32,58,.06);
+
+  /* ---- 高光：顶部一道内高光，是玻璃的"棱" ---- */
+  --lg-hi:     rgba(255,255,255,.95);
+  --lg-hi-btm: rgba(255,255,255,.22);
+
+  /* ---- 阴影：三层叠加（接触阴影 + 中景 + 远景），单层会很假 ---- */
+  --lg-sh-1: 0 1px 2px rgba(92,32,58,.05);
+  --lg-sh-2: 0 8px 22px -6px rgba(92,32,58,.13);
+  --lg-sh-3: 0 26px 52px -14px rgba(92,32,58,.11);
+  --lg-shadow: var(--lg-sh-1), var(--lg-sh-2), var(--lg-sh-3);
+  --lg-shadow-lg: 0 2px 4px rgba(92,32,58,.06), 0 18px 44px -10px rgba(92,32,58,.20), 0 44px 90px -24px rgba(92,32,58,.16);
+
+  /* ---- 模糊 ---- */
+  --lg-blur:    saturate(185%) blur(28px);
+  --lg-blur-sm: saturate(160%) blur(12px);
+
+  /* ---- 同心圆角：外大内小，眼睛才舒服 ---- */
+  --lg-r-xl: 30px;
+  --lg-r:    22px;
+  --lg-r-sm: 14px;
+  --lg-r-xs: 10px;
+  --lg-r-pill: 999px;
+
+  /* ---- 强调色（默认玫红，tabbar.js 按页面覆盖） ---- */
+  --lg-accent: #e0306a;
+  --lg-accent-2: #ff7ba8;
+  --lg-accent-soft: rgba(224,48,106,.10);
+  --lg-accent-ring: rgba(224,48,106,.16);
+  --lg-ink: #2a0a16;
+  --lg-ink-2: #6f4553;
+  --lg-ink-3: #9a7280;
+
+  /* ---- 节奏 ---- */
+  --lg-gap: 14px;
+  --lg-ease: cubic-bezier(.22,.72,.24,1);
+  --lg-spring: cubic-bezier(.2,.8,.25,1.18);
 }
+
 body.dark{
-  --g1-bg: rgba(42,16,24,.62);
-  --g2-bg: rgba(46,18,27,.72);
-  --g3-bg: rgba(38,14,22,.88);
-  --g-brd: rgba(255,255,255,.13);
-  --g-brd-soft: rgba(255,255,255,.08);
-  --g-hi: rgba(255,255,255,.16);
-  --g-shadow: 0 10px 34px rgba(0,0,0,.38), 0 2px 8px rgba(0,0,0,.24);
-  --g-shadow-lg: 0 24px 64px rgba(0,0,0,.55), 0 6px 18px rgba(0,0,0,.32);
+  --lg-l1: rgba(34,14,22,.66);
+  --lg-l2: rgba(38,16,25,.62);
+  --lg-l3: rgba(30,12,19,.92);
+  --lg-brd:      rgba(255,255,255,.14);
+  --lg-brd-soft: rgba(255,255,255,.09);
+  --lg-brd-dark: rgba(0,0,0,.30);
+  --lg-hi:     rgba(255,255,255,.17);
+  --lg-hi-btm: rgba(255,255,255,.04);
+  --lg-sh-1: 0 1px 2px rgba(0,0,0,.40);
+  --lg-sh-2: 0 8px 22px -6px rgba(0,0,0,.50);
+  --lg-sh-3: 0 26px 52px -14px rgba(0,0,0,.44);
+  --lg-shadow-lg: 0 2px 4px rgba(0,0,0,.45), 0 18px 44px -10px rgba(0,0,0,.60), 0 44px 90px -24px rgba(0,0,0,.50);
+  --lg-ink: #f6e3ea;
+  --lg-ink-2: #d3aab8;
+  --lg-ink-3: #a8838f;
+  --lg-accent-soft: rgba(255,123,168,.14);
+  --lg-accent-ring: rgba(255,123,168,.20);
+}
+
+/* ---------------------------------------------------------------- 板块强调色 */
+body[data-page="love"]   { --lg-accent:#e0306a; --lg-accent-2:#ff7ba8; --lg-accent-soft:rgba(224,48,106,.10); --lg-accent-ring:rgba(224,48,106,.16) }
+body[data-page="xiaohua"]{ --lg-accent:#d6337f; --lg-accent-2:#ff8fc0; --lg-accent-soft:rgba(214,51,127,.10); --lg-accent-ring:rgba(214,51,127,.16) }
+body[data-page="xiaocao"]{ --lg-accent:#0f9d7a; --lg-accent-2:#3fdcae; --lg-accent-soft:rgba(15,157,122,.10); --lg-accent-ring:rgba(15,157,122,.16) }
+body[data-page="lost"]   { --lg-accent:#0f9d7a; --lg-accent-2:#3fdcae; --lg-accent-soft:rgba(15,157,122,.10); --lg-accent-ring:rgba(15,157,122,.16) }
+body[data-page="index"]  { --lg-accent:#e0306a; --lg-accent-2:#ff7ba8; --lg-accent-soft:rgba(224,48,106,.10); --lg-accent-ring:rgba(224,48,106,.16) }
+body.dark[data-page="xiaocao"], body.dark[data-page="lost"]{
+  --lg-accent:#3fdcae; --lg-accent-2:#7ef0cd; --lg-accent-soft:rgba(63,220,174,.13); --lg-accent-ring:rgba(63,220,174,.20)
 }
 
 /* ---------------------------------------------------------------- 环境光
-   玻璃之所以"像玻璃"，前提是背后有东西可折射。给页面铺一层缓慢流动的
-   柔光斑，让模糊有内容可抓。fixed 定位，不参与滚动，不引起重排。 */
+   玻璃要"像玻璃"，前提是背后有东西可折射。铺一层极缓慢流动的柔光，
+   让模糊有内容可抓。fixed、不参与滚动、不引起重排。 */
 body::before{
   content:"";
-  position:fixed;inset:-20vmax;
-  z-index:-2;
-  pointer-events:none;
+  position:fixed; inset:-22vmax;
+  z-index:-2; pointer-events:none;
   background:
-    radial-gradient(38vmax 30vmax at 18% 12%, rgba(255,150,180,.34), transparent 62%),
-    radial-gradient(34vmax 28vmax at 82% 8%, rgba(140,180,255,.30), transparent 60%),
-    radial-gradient(40vmax 34vmax at 72% 88%, rgba(255,120,170,.26), transparent 64%),
-    radial-gradient(30vmax 26vmax at 12% 82%, rgba(150,235,220,.22), transparent 62%);
-  filter:blur(6px);
-  animation:gDrift 26s ease-in-out infinite alternate;
+    radial-gradient(42vmax 34vmax at 16% 10%, rgba(255,150,180,.30), transparent 62%),
+    radial-gradient(38vmax 30vmax at 84% 6%,  rgba(150,180,255,.26), transparent 60%),
+    radial-gradient(46vmax 38vmax at 74% 90%, rgba(255,120,170,.22), transparent 64%),
+    radial-gradient(34vmax 28vmax at 8% 84%,  rgba(150,235,220,.18), transparent 62%);
+  filter:blur(10px);
+  animation:lgDrift 34s ease-in-out infinite alternate;
+  will-change:transform;
 }
 body.dark::before{
   background:
-    radial-gradient(38vmax 30vmax at 18% 12%, rgba(196,0,42,.30), transparent 62%),
-    radial-gradient(34vmax 28vmax at 82% 8%, rgba(60,90,190,.26), transparent 60%),
-    radial-gradient(40vmax 34vmax at 72% 88%, rgba(160,40,90,.24), transparent 64%),
-    radial-gradient(30vmax 26vmax at 12% 82%, rgba(30,120,110,.18), transparent 62%);
+    radial-gradient(42vmax 34vmax at 16% 10%, rgba(196,0,42,.30), transparent 62%),
+    radial-gradient(38vmax 30vmax at 84% 6%,  rgba(60,90,190,.24), transparent 60%),
+    radial-gradient(46vmax 38vmax at 74% 90%, rgba(160,40,90,.22), transparent 64%),
+    radial-gradient(34vmax 28vmax at 8% 84%,  rgba(30,120,110,.16), transparent 62%);
 }
-@keyframes gDrift{
+@keyframes lgDrift{
   0%   {transform:translate3d(0,0,0) scale(1)}
-  50%  {transform:translate3d(-2.2%,1.6%,0) scale(1.04)}
-  100% {transform:translate3d(1.8%,-1.4%,0) scale(1.02)}
+  50%  {transform:translate3d(-2.4%,1.8%,0) scale(1.05)}
+  100% {transform:translate3d(2%,-1.6%,0) scale(1.02)}
 }
 
-/* ---------------------------------------------------------------- 公共玻璃件 */
+/* ---------------------------------------------------------------- 模糊层 */
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .g-glass,
   .nav, nav,
   .compose,
   .modal-box, .notice-card, .giftq-box, .poster-box, .confirm-box, .pwa-card,
-  #modalOv > div{
-    -webkit-backdrop-filter:var(--g-blur);
-    backdrop-filter:var(--g-blur);
+  #modalOv > div, .lg-tabbar{
+    -webkit-backdrop-filter:var(--lg-blur);
+    backdrop-filter:var(--lg-blur);
   }
 }
 
-/* L1：导航条 —— 最薄最透，滚动内容从下面透出来 */
+/* ================================================================ L1 导航
+   最薄最透，滚动内容从下面透出来。 */
 .nav, nav{
-  background:var(--g1-bg) !important;
-  border-bottom:1px solid var(--g-brd-soft) !important;
-  box-shadow:0 1px 0 var(--g-hi) inset, 0 6px 22px rgba(92,32,58,.07) !important;
+  background:var(--lg-l1) !important;
+  border-bottom:1px solid var(--lg-brd-soft) !important;
+  box-shadow:inset 0 1px 0 var(--lg-hi), 0 1px 2px rgba(92,32,58,.04), 0 8px 26px -12px rgba(92,32,58,.16) !important;
 }
-/* 导航上的胶囊按钮 */
+.nav-in, nav > div{
+  gap:8px;
+}
 .nav a.nl, nav a{
-  border-radius:999px;
-  transition:background .18s, color .18s, transform .18s;
+  border-radius:var(--lg-r-pill);
+  transition:background .18s var(--lg-ease), color .18s var(--lg-ease), transform .18s var(--lg-spring);
 }
+.nav a.nl:active, nav a:active{transform:scale(.96)}
 .nav a.nl.cur, nav a.cur{
-  box-shadow:0 2px 10px rgba(196,0,42,.22), 0 1px 0 rgba(255,255,255,.5) inset !important;
+  background:linear-gradient(135deg, var(--lg-accent), var(--lg-accent-2)) !important;
+  color:#fff !important;
+  box-shadow:0 1px 0 rgba(255,255,255,.4) inset, 0 4px 14px -3px var(--lg-accent-ring), 0 0 0 1px var(--lg-accent-ring) !important;
 }
 
-/* L2：卡片 —— 不逐张模糊，用半透明 + 内高光伪造折射。
-   注意不含 .tab/.chip/.stab：小胶囊套重阴影会显得碎，它们走 L1 的轻量处理。 */
-.card, .stat, .rank-item, .hot-banner, .kpi, .panel, .wrow, .stab, .chip, .tab{
-  background:var(--g2-bg) !important;
-  border:1px solid var(--g-brd) !important;
-  border-radius:var(--g-r) !important;
+/* ================================================================ L2 卡片
+   不逐张模糊：半透明底 + 顶部内高光 + 三层阴影，足够"像玻璃"。
+   注意 .tab/.chip/.stab 走更轻的处理（见下方小胶囊段），否则会显得碎。 */
+.card, .stat, .rank-item, .hot-banner, .kpi, .panel, .wrow,
+.mine-box, .mine-item, .giftq-box, .item, .list > .card{
+  background:var(--lg-l2) !important;
+  border:1px solid var(--lg-brd) !important;
+  border-radius:var(--lg-r) !important;
   box-shadow:
-    inset 0 1px 0 var(--g-hi),
-    inset 0 -1px 0 rgba(255,255,255,.18),
-    var(--g-shadow) !important;
+    inset 0 1px 0 var(--lg-hi),
+    inset 0 -1px 0 var(--lg-hi-btm),
+    var(--lg-shadow) !important;
   background-clip:padding-box;
   position:relative;
   isolation:isolate;
 }
-/* 斜向高光扫过：玻璃的"面"，只在 hover 时轻扫一下，静态时不耗性能 */
+
+/* 斜向高光扫过：只在有精确指针的 hover 时出现，触屏不触发、不耗性能 */
 .card::after{
   content:"";
-  position:absolute;inset:0;
+  position:absolute; inset:0;
   border-radius:inherit;
   pointer-events:none;
   opacity:0;
-  background:linear-gradient(115deg,
-    transparent 30%,
-    rgba(255,255,255,.42) 45%,
-    rgba(255,255,255,.06) 52%,
-    transparent 68%);
-  transition:opacity .35s ease;
+  background:linear-gradient(112deg,
+    transparent 28%,
+    rgba(255,255,255,.46) 43%,
+    rgba(255,255,255,.08) 51%,
+    transparent 66%);
+  transition:opacity .42s var(--lg-ease);
   z-index:1;
 }
 @media (hover:hover) and (pointer:fine){
-  .card:hover::after{opacity:.9}
+  .card:hover::after{opacity:.85}
   .card:hover{
     transform:translateY(-3px);
     box-shadow:
-      inset 0 1px 0 var(--g-hi),
-      var(--g-shadow-lg) !important;
+      inset 0 1px 0 var(--lg-hi),
+      inset 0 -1px 0 var(--lg-hi-btm),
+      var(--lg-shadow-lg) !important;
   }
 }
 
-/* L3：弹窗 —— 最厚，背后强制压暗，保证可读性 */
-.notice-overlay, .modal-ov, #modalOv, .giftq-modal, .poster-modal, .pwa-ov{
-  background:rgba(28,8,16,.46) !important;
-  -webkit-backdrop-filter:blur(6px);
-  backdrop-filter:blur(6px);
+/* 卡片内的姓名字号/字距收紧一档，正文行高放开 —— 高级感八成来自这里 */
+.card .to, .card .who{
+  letter-spacing:-.01em;
+}
+.card .msg{
+  line-height:1.82 !important;
+  letter-spacing:.002em;
+}
+
+/* ================================================================ 小胶囊
+   tab / chip / stab / dmb —— 轻量件，不要重阴影，只要"薄玻璃片"。 */
+.tab, .chip, .stab, .dmb, .toggle-btn, .badge, .b-year, .b-class,
+.tag, .kt, .reason-opt, .gift-btn, .opt-toggle, .share-btn, .report-btn, .appeal-btn{
+  border-radius:var(--lg-r-pill) !important;
+  transition:background .16s var(--lg-ease), color .16s var(--lg-ease),
+             border-color .16s var(--lg-ease), transform .16s var(--lg-spring),
+             box-shadow .16s var(--lg-ease);
+}
+.tab, .chip, .stab, .dmb, .toggle-btn, .kt, .reason-opt, .gift-btn{
+  background:rgba(255,255,255,.42) !important;
+  border:1px solid var(--lg-brd-soft) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7), 0 1px 2px rgba(92,32,58,.04) !important;
+  color:var(--lg-ink-2) !important;
+}
+body.dark .tab, body.dark .chip, body.dark .stab, body.dark .dmb,
+body.dark .toggle-btn, body.dark .kt, body.dark .reason-opt, body.dark .gift-btn{
+  background:rgba(255,255,255,.06) !important;
+  border-color:rgba(255,255,255,.10) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10) !important;
+  color:var(--lg-ink-2) !important;
+}
+.tab:active, .chip:active, .stab:active, .dmb:active, .kt:active{transform:scale(.96)}
+
+/* 选中态：强调色实心，配一圈内高光，像一块被点亮的玻璃 */
+.tab.on, .stab.on-all, .stab.on, .dmb.on-a, .dmb.on, .kt.on, .kt.cur,
+.toggle-btn.on, .toggle-btn.is-on{
+  background:linear-gradient(135deg, var(--lg-accent), var(--lg-accent-2)) !important;
+  border-color:transparent !important;
+  color:#fff !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42), 0 4px 14px -4px var(--lg-accent-ring) !important;
+}
+
+/* ================================================================ L3 弹窗
+   最厚一层，背后强制压暗，保证可读性。 */
+.notice-overlay, .modal-ov, #modalOv, .giftq-modal, .poster-modal, .pwa-ov, .mine-confirm{
+  background:rgba(24,6,14,.44) !important;
+  -webkit-backdrop-filter:blur(8px) saturate(120%);
+  backdrop-filter:blur(8px) saturate(120%);
 }
 .modal-box, .notice-card, .giftq-box, .poster-box, .confirm-box, .pwa-card, #modalOv > div{
-  background:var(--g3-bg) !important;
-  border:1px solid var(--g-brd) !important;
-  border-radius:var(--g-r) !important;
-  box-shadow:inset 0 1px 0 var(--g-hi), var(--g-shadow-lg) !important;
+  background:var(--lg-l3) !important;
+  border:1px solid var(--lg-brd) !important;
+  border-radius:var(--lg-r-xl) !important;
+  box-shadow:inset 0 1px 0 var(--lg-hi), var(--lg-shadow-lg) !important;
 }
 
-/* 输入控件：凹陷感，与凸起的卡片形成对比 */
+/* ================================================================ 输入控件
+   凹陷感 —— 与凸起的卡片形成对比，是玻璃质感成立的关键。 */
 input, select, textarea{
-  background:rgba(255,255,255,.55) !important;
-  border:1px solid var(--g-brd-soft) !important;
-  border-radius:var(--g-r-sm) !important;
-  box-shadow:inset 0 1px 3px rgba(92,32,58,.07);
-  transition:border-color .18s, box-shadow .18s;
+  background:rgba(255,255,255,.60) !important;
+  border:1px solid var(--lg-brd-soft) !important;
+  border-radius:var(--lg-r-sm) !important;
+  box-shadow:inset 0 1px 2px rgba(92,32,58,.06), inset 0 0 0 1px rgba(255,255,255,.4);
+  transition:border-color .18s var(--lg-ease), box-shadow .18s var(--lg-ease);
 }
 body.dark input, body.dark select, body.dark textarea{
-  background:rgba(20,6,12,.55) !important;
+  background:rgba(18,6,12,.50) !important;
   border-color:rgba(255,255,255,.10) !important;
-  box-shadow:inset 0 1px 3px rgba(0,0,0,.35);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.36);
 }
 input:focus, select:focus, textarea:focus{
-  border-color:rgba(224,73,143,.55) !important;
-  box-shadow:inset 0 1px 3px rgba(92,32,58,.06), 0 0 0 4px rgba(224,73,143,.13) !important;
+  border-color:var(--lg-accent) !important;
+  box-shadow:inset 0 1px 2px rgba(92,32,58,.05), 0 0 0 4px var(--lg-accent-soft) !important;
+  outline:none;
 }
 
-/* 按钮：玻璃胶囊 + 按下回弹 */
-button, .btn, .load-more, .nbtn{
-  border-radius:999px !important;
-  transition:transform .16s cubic-bezier(.2,.7,.3,1.3), box-shadow .18s, filter .18s;
+/* ================================================================ 按钮
+   玻璃胶囊 + 按下回弹。 */
+button, .btn, .load-more, .nbtn, .submit{
+  border-radius:var(--lg-r-pill) !important;
+  transition:transform .16s var(--lg-spring), box-shadow .18s var(--lg-ease), filter .18s var(--lg-ease);
 }
-button:active, .btn:active, .load-more:active{transform:scale(.97)}
+button:active, .btn:active, .load-more:active, .submit:active{transform:scale(.97)}
 @media (hover:hover) and (pointer:fine){
-  button:hover, .btn:hover, .load-more:hover{filter:brightness(1.04)}
+  button:hover, .btn:hover, .load-more:hover{filter:brightness(1.05)}
+}
+/* 主行动按钮：立体一点，加内高光和强调色投影 */
+.btn, .submit, #postBtn{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 6px 18px -6px var(--lg-accent-ring), 0 2px 6px -2px rgba(92,32,58,.18) !important;
+  letter-spacing:.02em !important;
 }
 
-/* 页脚与轻量区块：不加阴影，只透一点底 */
-footer{background:transparent !important}
+/* ================================================================ 保留各板块原有识别色
+   旧 glass.css 用 !important 把「男蓝/女粉」分区和寻物的绿主题一起压平了，
+   导致不同板块看起来像同一个站。这里把它们放回去，但用新的玻璃描边重新包。 */
+.group.male, .b-blue, .group.male .ghead{
+  background:linear-gradient(135deg, rgba(59,111,214,.14), rgba(59,111,214,.06)) !important;
+  border-color:rgba(59,111,214,.22) !important;
+}
+.group.female, .b-pink, .group.female .ghead{
+  background:linear-gradient(135deg, rgba(224,48,106,.13), rgba(224,48,106,.05)) !important;
+  border-color:rgba(224,48,106,.20) !important;
+}
+/* 寻物页保留绿色气质，但提到"新玻璃"这一套里 */
+body[data-page="lost"] .nav, body[data-page="lost"] nav{
+  border-bottom-color:rgba(15,157,122,.16) !important;
+}
 
-/* ---------------------------------------------------------------- 可读性兜底
-   玻璃最大的风险是"好看但看不清"。正文与次要文字统一压深一档。 */
-.card .msg, .card .to, .card .who, .panel, .kpi .v{ text-shadow:0 1px 0 rgba(255,255,255,.35) }
-body.dark .card .msg, body.dark .card .to, body.dark .card .who{ text-shadow:0 1px 0 rgba(0,0,0,.35) }
+/* ================================================================ 可读性兜底
+   玻璃最大风险是"好看但看不清"。正文与次要文字统一压深一档。 */
+.card .msg, .card .to, .card .who, .panel, .kpi .v{
+  text-shadow:0 1px 0 rgba(255,255,255,.32);
+}
+body.dark .card .msg, body.dark .card .to, body.dark .card .who{ text-shadow:0 1px 0 rgba(0,0,0,.36) }
+
+/* 次要文字（提示、时间、页脚）统一到一档，别再用 #aaa 这种过淡的灰 */
+.hint, .nhint, .meta, .mine-time, .mine-sub, footer, .lbl, .sub, .time{
+  color:var(--lg-ink-3) !important;
+}
+body.dark .hint, body.dark .nhint, body.dark .meta, body.dark .mine-time,
+body.dark .mine-sub, body.dark footer, body.dark .lbl, body.dark .sub{
+  color:var(--lg-ink-2) !important;
+}
+/* 正文一律用 ink-2，不用纯黑，纯黑在玻璃上会显脏 */
+.msg, .desc, .reason-text, .tip{ color:var(--lg-ink-2) }
 
 /* 图片/缩略图：圆角与内描边，避免直角插在玻璃里显得突兀 */
-img{border-radius:var(--g-r-sm)}
-.ph-thumb{border-radius:12px !important;box-shadow:inset 0 0 0 1px var(--g-brd-soft)}
+img{border-radius:var(--lg-r-sm)}
+.ph-thumb{border-radius:var(--lg-r-xs) !important; box-shadow:inset 0 0 0 1px var(--lg-brd-soft)}
 
-/* ---------------------------------------------------------------- 降级与偏好 */
+footer{background:transparent !important}
+
+/* ================================================================ 移动端浮动件治理
+   原来微信里右下角会同时冒出 4 个圆钮（音乐 / 置顶 / 写表白 / 装 App），
+   互相压住点不到。这里改成：统一贴在底部导航栏上方，纵向排成一列，
+   并且写表白按钮与底部导航重复（底部栏已有「表白」入口）→ 直接隐去。 */
+:root{
+  --lg-tabbar-h: 62px;
+  --lg-fab-gap: 12px;
+  --lg-safe: env(safe-area-inset-bottom, 0px);
+}
+@media (max-width: 640px){
+  /* 底部导航存在时，页面底部留出空间，避免最后一张卡被挡住 */
+  body.lg-has-tabbar{ padding-bottom: calc(var(--lg-tabbar-h) + var(--lg-safe) + 18px) }
+
+  /* 音乐钮：贴右下，但抬到导航栏之上 */
+  .music-fab{
+    right:14px !important;
+    bottom: calc(var(--lg-tabbar-h) + var(--lg-safe) + 16px) !important;
+    width:44px !important; height:44px !important;
+    font-size:1.05rem !important;
+    z-index:70 !important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 8px 22px -8px rgba(196,0,42,.55) !important;
+    opacity:.92;
+  }
+  .music-fab.playing{opacity:1}
+  /* 置顶钮：放在音乐钮正上方，同一列，不再左右错位 */
+  #toTop{
+    right:14px !important;
+    bottom: calc(var(--lg-tabbar-h) + var(--lg-safe) + 16px + 44px + var(--lg-fab-gap)) !important;
+    width:40px !important; height:40px !important;
+    z-index:70 !important;
+    opacity:.92;
+  }
+  /* 「写表白」浮动按钮：底部导航已经有「表白」入口，重复了就隐掉，
+     少一个浮层就少一处误触。真正要写的时候顶部撰写区就是入口。 */
+  #composeFloat{ display:none !important }
+
+  /* 微信里有些机型 tabbar 与输入框距离过近，给撰写区一点余量 */
+  .compose{ scroll-margin-bottom: calc(var(--lg-tabbar-h) + 20px) }
+}
+
+/* ================================================================ 底部导航栏
+   新增组件，由 assets/tabbar.js 注入。四个入口 + 当前页高亮 + 安全区适配。 */
+.lg-tabbar{
+  position:fixed; left:0; right:0; bottom:0;
+  z-index:90;
+  padding:6px 10px calc(6px + var(--lg-safe));
+  display:none;               /* 默认隐藏，JS 注入后才显示 */
+  background:var(--lg-l1);
+  border-top:1px solid var(--lg-brd-soft);
+  box-shadow:inset 0 1px 0 var(--lg-hi), 0 -6px 26px -12px rgba(92,32,58,.20);
+  transform:translateZ(0);
+  transition:transform .28s var(--lg-ease);
+}
+.lg-tabbar.on{ display:block }
+.lg-tabbar.hide{ transform:translateY(110%) }
+.lg-tabbar-in{
+  max-width:520px; margin:0 auto;
+  display:grid; grid-template-columns:repeat(5,1fr);
+  gap:2px;
+}
+.lg-tab{
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:2px;
+  padding:5px 1px 3px;
+  border-radius:var(--lg-r-sm);
+  text-decoration:none;
+  color:var(--lg-ink-3);
+  font-size:10px; font-weight:600; letter-spacing:.01em;
+  -webkit-tap-highlight-color:transparent;
+  transition:color .18s var(--lg-ease), background .18s var(--lg-ease), transform .18s var(--lg-spring);
+  min-height:44px;            /* 触控目标不小于 44px */
+  overflow:hidden; white-space:nowrap;
+}
+.lg-tab .ic{
+  font-size:19px; line-height:1;
+  display:block;
+  transition:transform .22s var(--lg-spring);
+  filter:grayscale(.55) opacity(.75);
+}
+.lg-tab:active{ transform:scale(.94) }
+.lg-tab.cur{ color:var(--lg-accent) }
+.lg-tab.cur .ic{ transform:translateY(-1px) scale(1.08); filter:none }
+.lg-tab.cur::after{
+  content:""; display:block;
+  width:14px; height:2.5px; border-radius:2px;
+  margin-top:1px;
+  background:linear-gradient(90deg, var(--lg-accent), var(--lg-accent-2));
+}
+.lg-tab:not(.cur)::after{
+  content:""; display:block;
+  width:14px; height:2.5px;
+  margin-top:1px;
+  background:transparent;
+}
+body.dark .lg-tabbar{
+  box-shadow:inset 0 1px 0 var(--lg-hi), 0 -6px 26px -12px rgba(0,0,0,.6);
+}
+
+/* ================================================================ 降级与偏好 */
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .nav, nav{background:rgba(255,255,255,.94) !important}
-  body.dark .nav, body.dark nav{background:rgba(36,12,20,.94) !important}
-  .modal-box, .notice-card, .giftq-box, .poster-box{background:rgba(255,255,255,.98) !important}
+  .nav, nav{ background:rgba(255,255,255,.95) !important }
+  body.dark .nav, body.dark nav{ background:rgba(30,12,19,.95) !important }
+  .modal-box, .notice-card, .giftq-box, .poster-box{ background:rgba(255,255,255,.99) !important }
+  .lg-tabbar{ background:rgba(255,255,255,.96) !important }
+  body.dark .lg-tabbar{ background:rgba(28,10,17,.96) !important }
 }
 @media (prefers-reduced-motion:reduce){
-  body::before{animation:none !important}
-  .card::after{display:none}
-  button, .btn, .card{transition:none !important}
+  body::before{ animation:none !important }
+  .card::after{ display:none }
+  button, .btn, .card, .lg-tab, .lg-tabbar{ transition:none !important }
+  .card:hover{ transform:none !important }
 }
-/* 低端机/省流量模式：关掉背景光斑与高光，只留半透明底 */
-@media (prefers-reduced-data:reduce){
-  body::before{display:none}
-  .card::after{display:none}
+/* 低端机 / 省流量：关掉背景光斑与高光扫过，只留半透明底 */
+@media (prefers-reduced-data:reduce), (max-width:360px){
+  body::before{ animation:none !important; filter:none }
+  .card::after{ display:none }
 }
+
+/* 桌面端不需要底部导航：顶栏已经够用，把空间还给内容 */
+@media (min-width: 641px){
+  .lg-tabbar{ display:none !important }
+  body.lg-has-tabbar{ padding-bottom:0 !important }
+}
+
+/* ---------------------------------------------------------------- 弹层避让
+   底栏是 fixed 的，弹层如果贴到屏幕最底，最下面那排按钮会被压住
+   （实测"取消 / 确定"最容易点不到）。这里给所有弹层容器留出底栏高度，
+   纯 CSS 解决，不需要 JS 监听，也就没有性能代价。 */
+@media (max-width: 640px){
+  .notice-overlay, .modal-ov, #modalOv, .giftq-modal, .poster-modal, .pwa-ov, .mine-confirm{
+    padding-bottom: calc(var(--lg-tabbar-h) + var(--lg-safe)) !important;
+  }
+  /* 弹层本身的层级要高于底栏，否则底栏会浮在弹窗上面 */
+  .notice-overlay, .modal-ov, #modalOv, .giftq-modal, .poster-modal, .pwa-ov, .mine-confirm{
+    z-index: 200 !important;
+  }
+}
+
+/* ================================================================ 手机端版式精修
+   只在 ≤640px 生效：顶栏链接交给底部导航；表白墙专属的统计 4 格一行、
+   发帖区收紧；其它页面只共用「底栏避让」与复选框统一规则。 */
+@media (max-width: 640px){
+  /* —— 全站共用：顶栏只留品牌，省出约 44px 首屏高度 —— */
+  .nav a.nl, nav a.nl{ display:none !important }
+  .nav-in, nav > div{ flex-wrap:nowrap !important; padding:10px 14px !important; gap:8px !important; min-height:0 !important }
+  .brand{ font-size:.95rem !important; white-space:nowrap }
+  .brand small{ font-size:.64rem !important; overflow:hidden; text-overflow:ellipsis; max-width:9.5em }
+
+  /* —— 悬浮按钮避让底栏（tabbar.js 在 body 上挂 lg-has-tabbar） —— */
+  body.lg-has-tabbar #pwaFab{ left:12px !important; bottom:calc(62px + env(safe-area-inset-bottom,0px) + 14px) !important }
+  body.lg-has-tabbar #wallBgmBtn{ right:14px !important; bottom:calc(62px + env(safe-area-inset-bottom,0px) + 14px) !important; width:44px !important; height:44px !important; font-size:20px !important }
+  body.lg-has-tabbar #pwaToast{ bottom:calc(62px + env(safe-area-inset-bottom,0px) + 14px) !important }
+
+
+  /* —— 校花/校草：把三枚统计胶囊拉成等宽三格，避免第三枚单独换行 —— */
+  body[data-page="xiaohua"] .stats, body[data-page="xiaocao"] .stats{
+    display:grid !important; grid-template-columns:repeat(3,1fr) !important;
+    gap:8px !important; margin:16px 0 20px !important;
+  }
+  body[data-page="xiaohua"] .stats span, body[data-page="xiaocao"] .stats span{
+    padding:9px 4px !important; font-size:.73rem !important; line-height:1.3 !important;
+    text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    border-radius:14px !important;
+  }
+  /* —— 表白墙专属 —— */
+  body[data-page="love"] header{ padding:22px 0 14px !important }
+  body[data-page="love"] header h1{ font-size:1.85rem !important; letter-spacing:1px !important }
+  body[data-page="love"] header .sub{ font-size:.78rem !important; letter-spacing:1.5px !important; margin-top:6px !important }
+  body[data-page="love"] .heart-badge{ font-size:1.7rem !important; margin-bottom:2px !important }
+  body[data-page="love"] .toggle-bar{ gap:6px !important; margin-bottom:12px !important }
+  body[data-page="love"] .toggle-btn{ padding:6px 12px !important; font-size:.78rem !important }
+
+  body[data-page="love"] .stats{ display:grid !important; grid-template-columns:repeat(4,1fr) !important; gap:7px !important; margin:6px 0 16px !important }
+  body[data-page="love"] .stat{ min-width:0 !important; padding:9px 3px !important; border-radius:16px !important }
+  body[data-page="love"] .stat .num{ font-size:1.2rem !important }
+  body[data-page="love"] .stat .lbl{ font-size:.64rem !important; letter-spacing:0 !important; white-space:nowrap }
+  body[data-page="love"] .legend{ gap:8px 14px !important; margin-bottom:16px !important; font-size:.78rem !important }
+
+  /* 发帖区：留白减半但不挤，字段两列并排 */
+  body[data-page="love"] .compose{ padding:15px 14px 16px !important; margin-bottom:20px !important; border-radius:24px !important }
+  body[data-page="love"] .compose h2{ margin-bottom:10px !important; font-size:1rem !important }
+  body[data-page="love"] .compose .row{ gap:9px !important; margin-bottom:9px !important }
+  body[data-page="love"] .compose .field{ min-width:0 !important; flex:1 1 42% !important }
+  /* 只压缩「字段标题」，不要碰匿名勾选与知情声明的多行 label */
+  body[data-page="love"] .compose .field > label{ font-size:.7rem !important; letter-spacing:.2px !important; margin-bottom:4px !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  body[data-page="love"] .compose .consent-row label{ white-space:normal !important; overflow:visible !important; text-overflow:clip !important; font-size:.68rem !important }
+  body[data-page="love"] .compose .anon-row label{ white-space:normal !important; overflow:visible !important; text-overflow:clip !important }
+  body[data-page="love"] .compose input, body[data-page="love"] .compose select, body[data-page="love"] .compose textarea{ padding:10px 12px !important; font-size:16px !important }
+  body[data-page="love"] .compose textarea{ min-height:84px !important }
+  body[data-page="love"] .chips{ gap:6px !important; margin-top:8px !important }
+  body[data-page="love"] .chip{ padding:5px 11px !important; font-size:.78rem !important }
+  body[data-page="love"] .opt-toggle{ width:100% !important; padding:8px 12px !important; margin:4px 0 2px !important; font-size:.78rem !important; border-radius:12px !important }
+
+  body[data-page="love"] .post-tip{
+    margin:8px 0 0; padding:8px 10px;
+    font-size:.7rem; line-height:1.55;
+    color:#8a5a68;
+    background:rgba(255,214,224,.42);
+    border:1px solid rgba(224,48,106,.16);
+    border-radius:12px;
+  }
+  body[data-page="love"].dark .post-tip{ color:#e0b9c5; background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.10) }
+  body[data-page="love"] .consent-row{ font-size:.68rem !important; line-height:1.55 !important; margin:8px 0 4px !important; color:var(--lg-ink-2) !important }
+  body[data-page="love"] .btn, body[data-page="love"] #postBtn{ margin-top:10px !important; padding:13px !important; font-size:.95rem !important }
+
+  /* 榜单/工具栏/筛选（表白墙与寻物页共用同一套胶囊控件） */
+  body[data-page="love"] .toolbar, body[data-page="lost"] .toolbar{ gap:8px !important }
+  body[data-page="love"] .subtabs, body[data-page="lost"] .subtabs{ gap:5px !important }
+  body[data-page="love"] .stab, body[data-page="love"] .tab, body[data-page="love"] .dmb,
+  body[data-page="lost"] .stab, body[data-page="lost"] .tab, body[data-page="lost"] .dmb{ padding:5px 11px !important; font-size:.76rem !important }
+  body[data-page="love"] .search-bar input, body[data-page="lost"] .search-bar input{ padding:10px 12px !important }
+}
+
+/* 复选框/单选框：统一尺寸与强调色，避免 base 样式里的 width:100% 把它撑大（全站） */
+input[type="checkbox"], input[type="radio"]{
+  width:16px !important; height:16px !important;
+  padding:0 !important; margin:0; flex:0 0 16px;
+  accent-color:var(--lg-accent);
+  border-radius:4px !important;
+  box-shadow:none !important;
+  background:transparent !important;
+}
+body[data-page="love"] .compose .consent-row input[type="checkbox"]{ margin-top:3px !important }
+body[data-page="love"] .compose .consent-row label{ flex:1; min-width:0 }

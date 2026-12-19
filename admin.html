@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="管理后台">
-  <script src="assets/pwa.js?v=8"></script>
+  <script src="assets/pwa.js?v=9"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>表白墙 · 统一后台</title>
 <script src="assets/announce.js?v=2"></script>
@@ -294,7 +294,7 @@ main{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
         <h2>🚨 风险嫌疑 <span class="hint">AI 自动标记 · 你决定是否屏蔽</span></h2>
         <div class="note" style="margin-bottom:12px">
           AI 每 30 分钟自动扫一遍，<b>只标记、不隐藏</b>。下面这些内容目前<b>仍对全校可见</b>；
-          你确认有问题再点「屏蔽」。注意：<b>屏蔽后无法恢复</b>，拿不准就先放着。
+          你确认有问题再点「屏蔽」；<b>误屏蔽了可到「内容」→状态选「已隐藏」→点「↩ 恢复可见」</b>，拿不准就先放着。
         </div>
         <div class="filters">
           <button class="btn sm" onclick="loadFlags()">↻ 重新读取清单</button>
@@ -353,7 +353,7 @@ main{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
       <section>
         <h2>🧾 审计日志 <span class="hint">最近 300 条 · 全部云端留痕</span></h2>
         <div class="filters">
-          <select id="logFilter" onchange="renderLog()"><option value="">全部动作</option><option value="delete">删除</option><option value="hide">隐藏</option><option value="file">挂照/照片</option><option value="attach">挂载</option><option value="flag">标记</option><option value="vote_off">关投票</option><option value="review">预审处置</option></select>
+          <select id="logFilter" onchange="renderLog()"><option value="">全部动作</option><option value="delete">删除</option><option value="hide">隐藏</option><option value="restore">恢复</option><option value="file">挂照/照片</option><option value="attach">挂载</option><option value="flag">标记</option><option value="vote_off">关投票</option><option value="review">预审处置</option></select>
           <input type="text" id="logSearch" placeholder="搜索表名 / 备注…" oninput="renderLog()">
         </div>
         <div class="log" id="logwrap"></div>
@@ -723,18 +723,32 @@ function renderPosts(){
         (!isLost&&w.love_tag?'<span class="tag">'+esc(w.love_tag)+'</span>':'')+'</div>'+
       '<div class="d">「'+esc((w.love_msg||"").slice(0,120))+(((w.love_msg||"").length>120)?"…":"")+'</div>'+
       '<div class="meta">'+metaLine+'</div>'+
-      (stx!=="ok"?'<div class="post-hidden-note">这条已从公开墙移除。<b>当前后台没有「恢复」功能</b>，只能彻底删除。</div>':'')+
+      (stx!=="ok"?'<div class="post-hidden-note">这条已从公开墙移除（<b>数据还在</b>）。确认内容没问题，点下方「↩ 恢复可见」即可重新上墙；「彻底删除」才不可恢复。</div>':'')+
       '<div class="acts">'+
         (stx==="ok"?'<button class="btn sm" onclick="hidePost('+Number(w.id||0)+')">🚫 隐藏</button>':'')+
+        (stx!=="ok"?'<button class="btn sm" onclick="restorePost('+Number(w.id||0)+')">↩ 恢复可见</button>':'')+
         '<button class="btn dgr sm" onclick="delPost('+Number(w.id||0)+')">🗑 彻底删除</button>'+
       '</div>';
     wrap.appendChild(div);
   });
 }
 async function hidePost(id){
-  const ok=await confirmBox("隐藏帖子 #"+id+"？","内容会从公开墙移除。注意：当前后台没有「恢复」功能，隐藏后无法改回可见，只能彻底删除。",{okText:"确认隐藏",okClass:"warn"});
+  const ok=await confirmBox("隐藏帖子 #"+id+"？","内容会立刻从公开墙移除；数据还在，误操作可到「内容」→状态选「已隐藏」→「↩ 恢复可见」找回。","okText":"确认隐藏","okClass":"warn"});
   if(!ok)return;
-  busy=true;edge("hide",{id:id}).then(function(j){busy=false;if(j&&j.ok){toast("帖子 #"+id+" 已隐藏（前台已移除，当前不可恢复）");D.posts=null;refreshNow();}else{toast("隐藏失败："+((j&&j.error)||"未知"));refreshNow();}}).catch(function(){busy=false;});
+  busy=true;edge("hide",{id:id}).then(function(j){busy=false;if(j&&j.ok){toast("帖子 #"+id+" 已隐藏（可在「已隐藏」里恢复）");D.posts=null;refreshNow();}else{toast("隐藏失败："+((j&&j.error)||"未知"));refreshNow();}}).catch(function(){busy=false;});
+}
+async function restorePost(id){
+  const ok=await confirmBox("恢复帖子 #"+id+" 重新可见？","恢复后会立刻回到公开墙，全校都能看到；若内容仍有问题，可再次隐藏。",{okText:"恢复可见",okClass:"pri"});
+  if(!ok)return;
+  busy=true;
+  try{
+    const j=await edge("restore",{id:id});
+    if(j&&j.ok){toast("帖子 #"+id+" 已恢复可见 ✅");}
+    else{toast("恢复失败："+((j&&j.error)||"未知"));}
+  }catch(e){toast("恢复失败：网络异常，请重试");}
+  busy=false;
+  D.posts=null;
+  refreshNow();
 }
 async function delPost(id){
   const ok=await confirmBox("彻底删除帖子 #"+id+"？","DB 行 + 级联点赞/礼物将被删除，不可恢复。",{input:true,ph:'输入「删除'+id+'」确认',okText:"删除",okClass:"dgr"});
@@ -766,7 +780,7 @@ async function loadReports(){
   });
 }
 async function reportRes(id,action){
-  const txt=action==="hide_post"?"隐藏被举报内容（前台移除，当前无法恢复）":action==="delete_post"?"彻底删除被举报内容（不可恢复）":"驳回此举报";
+  const txt=action==="hide_post"?"隐藏被举报内容（前台移除，之后可在「内容」里恢复）":action==="delete_post"?"彻底删除被举报内容（不可恢复）":"驳回此举报";
   const ok=await confirmBox("确认"+txt+"？","处置将写入审计日志（fn_wall_report_resolve）。",{input:action==="delete_post",ph:action==="delete_post"?('输入「删除'+id+'」确认'):"",okText:"确认处置",okClass:action==="delete_post"?"dgr":(action==="hide_post"?"warn":"pri")});
   if(ok===false)return;
   if(action==="delete_post"&&String(ok||"").trim()!=="删除"+id){toast("确认文字不符，已取消");return;}
@@ -1093,7 +1107,7 @@ buildTabs();
       +'<div style="font-size:13px;color:#8a5a68;line-height:1.8;margin-bottom:14px">不用记按钮，看数字就行。</div>'
       +'<div id="helpSteps" style="font-size:14px;line-height:1.9;color:#3a0a1a">'
       +'<div style="margin-bottom:10px"><b>① 顶上那些数字 = 待办</b><br>「待预审照片 / 待处理举报 / 待处理申诉」有数字就代表有人等你处理，点数字直接跳过去。</div>'
-      +'<div style="margin-bottom:10px"><b>② 隐藏和删除现在都改不回来</b><br>隐藏只是前台拿掉、数据还在；删除连数据一起清。拿不准就先别动，或选「驳回」。</div>'
+      +'<div style="margin-bottom:10px"><b>② 隐藏可以恢复，删除不能</b><br>隐藏只是前台拿掉、数据还在：点「内容」→状态选「已隐藏」→「↩ 恢复可见」就能找回。删除连数据一起清，改不回来。拿不准就先别动，或选「驳回」。</div>'
       +'<div style="margin-bottom:10px"><b>③ 每次操作都有记录</b><br>「审计日志」里能看到谁在什么时候做了什么，误操作可追溯。</div>'
       +'</div>'
       +'<button id="helpCheck" style="width:100%;margin-top:6px;padding:13px;border:0;border-radius:999px;'
