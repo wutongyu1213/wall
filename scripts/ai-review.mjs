@@ -249,7 +249,7 @@ async function resolveProvider() {
 
 /* ---------------- 2. 取数据 ---------------- */
 async function fetchPosts() {
-  const u = `${SUPABASE_URL}/rest/v1/wall?select=id,nickname,target_name,love_msg,love_tag,like_count,created_ts&status=eq.ok&created_ts=gt.${sinceMs}&order=created_ts.desc&limit=${LIMIT}`;
+  const u = `${SUPABASE_URL}/rest/v1/wall_public?select=id,nickname,target_name,love_msg,love_tag,like_count,created_ts&created_ts=gt.${sinceMs}&order=created_ts.desc&limit=${LIMIT}`;
   const r = await getJSON(u, { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` });
   if (!r.ok) throw new Error(`读取帖子失败 HTTP ${r.status}：${r.text.slice(0, 120)}`);
   return JSON.parse(r.text) || [];
@@ -257,7 +257,7 @@ async function fetchPosts() {
 
 async function fetchCandidates() {
   // 只读，用于报告；照片墙的「隐藏」语义与表白墙不同，不在这里自动处置
-  const u = `${SUPABASE_URL}/rest/v1/wall_candidates?select=id,kind,nickname,msg&status=eq.ok&created_ts=gt.${sinceMs}&limit=30`;
+  const u = `${SUPABASE_URL}/rest/v1/wall_candidates_public?select=id,kind,nickname,msg&created_ts=gt.${sinceMs}&limit=30`;
   const r = await getJSON(u, { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` });
   if (!r.ok) return [];
   return JSON.parse(r.text) || [];
