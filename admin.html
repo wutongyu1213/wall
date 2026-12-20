@@ -10,10 +10,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="管理后台">
-  <script src="assets/pwa.js?v=9"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>表白墙 · 统一后台</title>
-<script src="assets/announce.js?v=2"></script>
+<script src="assets/announce.js?v=4"></script>
 <style>
 :root{--bg1:#fff5f7;--bg2:#ffe9ef;--ink:#3a0a1a;--sub:#8a5a68;--line:#ffd7e0;--acc:#c4002a;--card:#fff;--ok:#1a9d5a;--warn:#b06a00;--info:#3b6fd6}
 *{box-sizing:border-box}
@@ -733,7 +732,7 @@ function renderPosts(){
   });
 }
 async function hidePost(id){
-  const ok=await confirmBox("隐藏帖子 #"+id+"？","内容会立刻从公开墙移除；数据还在，误操作可到「内容」→状态选「已隐藏」→「↩ 恢复可见」找回。","okText":"确认隐藏","okClass":"warn"});
+  const ok=await confirmBox("隐藏帖子 #"+id+"？","内容会立刻从公开墙移除；数据还在，误操作可到「内容」→状态选「已隐藏」→「↩ 恢复可见」找回。",{okText:"确认隐藏",okClass:"warn"});
   if(!ok)return;
   busy=true;edge("hide",{id:id}).then(function(j){busy=false;if(j&&j.ok){toast("帖子 #"+id+" 已隐藏（可在「已隐藏」里恢复）");D.posts=null;refreshNow();}else{toast("隐藏失败："+((j&&j.error)||"未知"));refreshNow();}}).catch(function(){busy=false;});
 }
@@ -851,6 +850,13 @@ async function fetchFlagItems(fresh){
     else err="读取失败 HTTP "+r.status;
   }catch(e){ err="读取失败："+((e&&e.message)||"网络异常"); }
   if(!data)return {data:null,err:err,items:[],byId:{}};
+  /* 三态化：清单存在 ≠ 巡检跑过。data/ai-flags.json 初始为 {updatedAt:null,total:0,items:[]} 的空桩，
+     若当成「0 条待确认」会显示绿色 0 / 🎉，让老师误以为 AI 巡检在运行。没有有效 updatedAt 一律按「尚未运行」处理。 */
+  const updatedMs=data.updatedAt?new Date(data.updatedAt).getTime():NaN;
+  if(!isFinite(updatedMs)){
+    return {data:null,err:"AI 巡检尚未运行：风险清单还没有任何巡检记录（data/ai-flags.json 是空清单）。请到 GitHub Actions 手动运行 ai-review 工作流。",items:[],byId:{},notRun:true};
+  }
+  const stale=(Date.now()-updatedMs)>2*3600*1000;
 
   let posts=(fresh||!D.posts||!D.posts.length)?null:D.posts;
   if(!posts){
@@ -868,7 +874,7 @@ async function fetchFlagItems(fresh){
     if(ignored.has(Number(x.id)))return false;       // 人工已判为误报
     return true;
   }).sort(function(a,b){ return (b.risk||0)-(a.risk||0); });
-  return {data:data,err:"",items:items,byId:byId};
+  return {data:data,err:"",items:items,byId:byId,stale:stale,updatedMs:updatedMs};
 }
 
 /* 不打开「风险」页也能看到红点：登录后由 loadDash 调一次。
@@ -878,6 +884,8 @@ async function refreshFlagBadge(){
   try{
     const r=await fetchFlagItems(false);
     if(r.err)return -1;
+    /* 巡检停摆超过 2 小时且没有待确认条目时，不能报 0：按「算不出来」处理，KPI 显示 ? */
+    if(r.stale && !r.items.length)return -1;
     setTabN("flags",r.items.length,true);
     return r.items.length;
   }catch(e){ return -1; }
@@ -902,13 +910,18 @@ async function loadFlags(){
   const data=res.data, items=res.items, byId=res.byId;
 
   if(info){
-    info.textContent="清单更新于 "+fmtTime(data.updatedAt)+" · 共记录 "+((data.items||[]).length)+" 条 · 待确认 "+items.length+" 条";
+    info.textContent="清单更新于 "+fmtTime(data.updatedAt)+" · 共记录 "+((data.items||[]).length)+" 条 · 待确认 "+items.length+" 条"+(res.stale?" · ⚠️ 超过 2 小时未更新，巡检可能已停摆":"");
   }
   setTabN("flags",items.length,true);
 
   if(!items.length){
-    wrap.innerHTML='<div class="empty">暂无待确认的风险 🎉<br>'+
-      '<span style="font-size:12px">AI 每 30 分钟自动扫一遍；清单更新于 '+esc(fmtTime(data.updatedAt))+'</span></div>';
+    if(res.stale){
+      wrap.innerHTML='<div class="empty">⚠️ 巡检结果已过期，暂时无法确认是否有风险<br>'+
+        '<span style="font-size:12px">最近一次清单更新于 '+esc(fmtTime(data.updatedAt))+'，已超过 2 小时没有新结果；请到 GitHub Actions 检查 ai-review 工作流。</span></div>';
+    }else{
+      wrap.innerHTML='<div class="empty">暂无待确认的风险 🎉<br>'+
+        '<span style="font-size:12px">AI 每 30 分钟自动扫一遍；清单更新于 '+esc(fmtTime(data.updatedAt))+'</span></div>';
+    }
     return;
   }
 
@@ -1071,7 +1084,6 @@ async function saveAnnounce(){
 /* 首屏：登录态不保留（安全），每次刷新重新登录 */
 buildTabs();
 </script>
-<script src="assets/bgm.js?v=2"></script>
 
 <script>
 /* [R8-HELP] 新手引导：一个「怎么看」按钮 + 一键体检。
