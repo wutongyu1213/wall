@@ -67,7 +67,19 @@
     });
     // 优先放进页面预留的公告槽，避免横幅注入后把整页内容下推；无槽页面保持原行为
     var slot = document.getElementById("waSlot");
-    if(slot){ document.documentElement.classList.remove("wa-muted"); slot.style.display = ""; slot.appendChild(host); }
+    if(slot){
+      document.documentElement.classList.remove("wa-muted"); slot.style.display = ""; slot.appendChild(host);
+      // 实测横幅高度并按屏宽档位缓存：公告改文案/换行后，下次打开仍能精准预留，不把下方内容顶下去
+      try{
+        var h = Math.round(host.getBoundingClientRect().height);
+        if(h > 0){
+          var T = [322,361,426,530,738,1362], b = 0, w = window.innerWidth || 0;
+          for(var i=0;i<T.length;i++){ if(w >= T[i]) b = i+1; }
+          localStorage.setItem("wallAnnounceH:"+b, String(h));
+          document.documentElement.style.setProperty("--wa-h", h+"px");
+        }
+      }catch(e){}
+    }
     else if(document.body.firstChild){ document.body.insertBefore(host, document.body.firstChild); }
     else { document.body.appendChild(host); }
   }
