@@ -44,6 +44,11 @@
 
   function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 
+  function hideSlot(){
+    var slot = document.getElementById("waSlot");
+    if(slot){ slot.style.display = "none"; }
+  }
+
   function show(a, key){
     var host = document.createElement("div");
     host.className = "wa-banner";
@@ -58,29 +63,37 @@
     host.querySelector(".wa-close").addEventListener("click", function(){
       try{ localStorage.setItem(SKEY, JSON.stringify({key:key, ts:Date.now()})); }catch(e){}
       host.style.transition="opacity .25s"; host.style.opacity="0";
-      setTimeout(function(){ host.remove(); }, 260);
+      setTimeout(function(){ host.remove(); hideSlot(); }, 260);
     });
-    // 插到 body 顶部，吸顶显示
-    if(document.body.firstChild){ document.body.insertBefore(host, document.body.firstChild); }
+    // 优先放进页面预留的公告槽，避免横幅注入后把整页内容下推；无槽页面保持原行为
+    var slot = document.getElementById("waSlot");
+    if(slot){ document.documentElement.classList.remove("wa-muted"); slot.style.display = ""; slot.appendChild(host); }
+    else if(document.body.firstChild){ document.body.insertBefore(host, document.body.firstChild); }
     else { document.body.appendChild(host); }
   }
 
   function boot(){
+    // 静默窗口内先同步收起预留槽，避免「先占位、数据回来再塌陷」把下方内容整体上提
+    try{
+      var early = JSON.parse(localStorage.getItem(SKEY)||"null");
+      var earlyTs = early ? (Number(early.ts)||0) : 0; // 注意：时间戳是 13 位毫秒，不能用 |0（会截成 32 位导致静默失效）
+      if(earlyTs && (Date.now() - earlyTs) >= 0 && (Date.now() - earlyTs) < MUTE){ hideSlot(); }
+    }catch(e){}
     fetch(SUPA+"/rest/v1/wall_announcements?enabled=eq.true&select=id,title,content,updated_at&order=updated_at.desc&limit=1",
           {headers:{apikey:ANON, Authorization:"Bearer "+ANON}})
       .then(function(r){ return r.ok ? r.json() : []; })
       .then(function(rows){
-        if(!Array.isArray(rows) || !rows.length) return;
+        if(!Array.isArray(rows) || !rows.length){ hideSlot(); return; }
         var a = rows[0];
         var key = String(a.id)+"_"+String(a.updated_at||"");
         var now = Date.now();
         var d = null;
         try{ d = JSON.parse(localStorage.getItem(SKEY)||"null"); }catch(e){ d=null; }
-        if(d && d.key===key && (now - (d.ts|0)) < MUTE) return; // 静默窗口内，不弹
+        if(d && d.key===key && (now - (Number(d.ts)||0)) < MUTE){ hideSlot(); return; } // 静默窗口内，不弹
         css();
         show(a, key);
       })
-      .catch(function(){}); // 网络失败：静默降级，不阻塞页面
+      .catch(function(){ hideSlot(); }); // 网络失败：静默降级并释放占位，不阻塞页面
   }
 
   if(document.readyState==="loading"){ document.addEventListener("DOMContentLoaded", boot); }
