@@ -148,6 +148,21 @@ body.dark .mini{background:var(--card)}
   transition:.25s;z-index:120;max-width:86vw;text-align:center;line-height:1.5}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:820px){.field input,.field textarea,.search{font-size:16px}}
+
+.mini.rep{margin-left:auto;color:#8a5a68;border-color:#f0d9e0;background:#fff}
+.report-modal{position:fixed;inset:0;z-index:160;background:rgba(25,10,20,.55);display:none;align-items:center;justify-content:center;padding:16px}
+.report-modal.show{display:flex}
+.report-box{width:100%;max-width:380px;background:#fff;border-radius:18px;padding:18px 16px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.report-box h3{font-size:16px;margin-bottom:6px}
+.report-box p{font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:10px}
+.report-opts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.report-opt{min-height:38px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;cursor:pointer}
+.report-opt.on{border-color:var(--acc);background:var(--acc-bg);color:var(--acc-d);font-weight:700}
+.report-text{width:100%;box-sizing:border-box;min-height:64px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px;resize:vertical}
+.report-acts{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.report-acts button{min-height:40px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:14px;cursor:pointer}
+.report-acts button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
 <link rel="stylesheet" href="assets/glass.css?v=2">
 <script src="assets/tabbar.js?v=1" defer></script>
@@ -221,7 +236,7 @@ body.dark .mini{background:var(--card)}
   <div class="empty" id="empty" hidden></div>
 </main>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 (function(){
@@ -389,9 +404,11 @@ body.dark .mini{background:var(--card)}
         (m.desc?'<div class="desc">'+esc(m.desc)+'</div>':'')+
         (m.contact?'<div class="contact">📮 '+esc(m.contact)+'</div>':'')+
         '<div class="meta" style="margin-top:8px">发布者：'+esc(x.nick||"匿名")+'</div>'+
-        (x.mine&&!done?'<div class="acts"><button type="button" class="mini ok" data-done="'+Number(x.id)+'">✅ 我已经找到了</button>'+
-          '<button type="button" class="mini dgr" data-del="'+Number(x.id)+'">申请删除</button></div>':'')+
-        (x.mine&&done?'<div class="acts"><button type="button" class="mini dgr" data-del="'+Number(x.id)+'">申请删除</button></div>':'')+
+        '<div class="acts">'+
+          (x.mine&&!done?'<button type="button" class="mini ok" data-done="'+Number(x.id)+'">✅ 我已经找到了</button>':'')+
+          (x.mine?'<button type="button" class="mini dgr" data-del="'+Number(x.id)+'">申请删除</button>':'')+
+          (!x.mine?'<button type="button" class="mini rep" data-rep="'+Number(x.id)+'" aria-label="举报这条启事">举报</button>':'')+
+        '</div>'+
       '</article>';
     }
     list.innerHTML=h;
@@ -538,10 +555,76 @@ body.dark .mini{background:var(--card)}
   $("list").addEventListener("click",function(e){
     var t=e.target;
     if(!t||!t.getAttribute)return;
-    var d=t.getAttribute("data-done"), x=t.getAttribute("data-del");
+    var d=t.getAttribute("data-done"), x=t.getAttribute("data-del"), rp=t.getAttribute("data-rep");
     if(d){ markFound(Number(d)); return; }
-    if(x){ appealDelete(Number(x)); }
+    if(x){ appealDelete(Number(x)); return; }
+    if(rp){ openReport(Number(rp)); }
   });
+
+  /* ---------- 举报（寻物启事同样可举报，走 fn_wall_report） ---------- */
+  function wallIp(){try{return(window.__wallDevice&&window.__wallDevice.ip())||undefined}catch(e){return undefined}}
+  var REP_REASONS=["虚假信息/恶作剧","涉及隐私（电话/住址等）","含广告或引流","言语不当/骚扰","其他"];
+  var repState={id:null,reason:"",busy:false};
+  function ensureReportModal(){
+    if($("reportModal")) return $("reportModal");
+    var d=document.createElement("div");
+    d.className="report-modal"; d.id="reportModal";
+    d.innerHTML='<div class="report-box" role="dialog" aria-modal="true" aria-labelledby="repTitle">'+
+      '<h3 id="repTitle">举报这条启事</h3>'+
+      '<p>请选择举报原因（必选），补充说明可选。举报会提交给管理方人工审核。</p>'+
+      '<div class="report-opts" id="repOpts" role="group" aria-label="举报原因">'+REP_REASONS.map(function(r,i){return '<button type="button" class="report-opt" data-r="'+i+'" aria-pressed="false">'+r+'</button>';}).join("")+'</div>'+
+      '<textarea class="report-text" id="repText" maxlength="80" placeholder="补充说明（可选，最多 80 字）" aria-label="补充说明"></textarea>'+
+      '<div class="report-acts"><button type="button" id="repCancel">取消</button><button type="button" class="pri" id="repOk">提交举报</button></div></div>';
+    document.body.appendChild(d);
+    var lastFocus=null;
+    function close(){ d.classList.remove("show"); repState.busy=false; $("repOk").disabled=false; $("repOk").textContent="提交举报"; if(lastFocus&&document.contains(lastFocus)&&lastFocus.focus){try{lastFocus.focus();}catch(e){}} lastFocus=null; }
+    function open(id){
+      repState.id=id; repState.reason=""; repState.busy=false; lastFocus=document.activeElement;
+      var opts=d.querySelectorAll(".report-opt");
+      for(var i=0;i<opts.length;i++){opts[i].classList.remove("on");opts[i].setAttribute("aria-pressed","false");}
+      $("repText").value=""; $("repOk").disabled=false; $("repOk").textContent="提交举报";
+      d.classList.add("show"); if(opts[0]) opts[0].focus();
+    }
+    d.querySelector("#repOpts").addEventListener("click",function(e){
+      var b=e.target.closest?e.target.closest(".report-opt"):null; if(!b)return;
+      repState.reason=REP_REASONS[Number(b.getAttribute("data-r"))]||"";
+      var opts=d.querySelectorAll(".report-opt");
+      for(var i=0;i<opts.length;i++){var on=opts[i]===b;opts[i].classList.toggle("on",on);opts[i].setAttribute("aria-pressed",on?"true":"false");}
+    });
+    $("repCancel").onclick=close;
+    d.addEventListener("click",function(e){ if(e.target===d) close(); });
+    $("repOk").onclick=async function(){
+      if(repState.busy) return;
+      if(!repState.reason){ toast("请先选择举报原因"); var o=d.querySelector(".report-opt"); if(o)o.focus(); return; }
+      var extra=($("repText").value||"").trim().replace(/\s+/g," ");
+      var reason=(repState.reason+(extra?"："+extra:"")).slice(0,50);
+      repState.busy=true; $("repOk").disabled=true; $("repOk").textContent="提交中…";
+      try{
+        var r=await sb.rpc("fn_wall_report",{p_wall_id:Number(repState.id),p_reason:reason,p_user_key:userKey()||"",p_ip:wallIp()});
+        if(r&&r.error) throw r.error;
+        close(); toast("已收到举报，管理方会尽快处理 🙏");
+      }catch(err){
+        repState.busy=false; $("repOk").disabled=false; $("repOk").textContent="提交举报";
+        var m=(err&&err.message)||String(err||"");
+        if(/report_rate_limit/.test(m)) toast("刚刚已举报过这条启事，请稍后再试");
+        else if(/quota_exceeded/.test(m)) toast("今日举报次数已达上限，明天再来");
+        else if(/report limit reached/.test(m)) toast("这条启事已被多次举报，管理方会尽快处理");
+        else toast("举报失败："+m.replace(/^[^:：]*[:：]/,""));
+      }
+    };
+    d.addEventListener("keydown",function(e){
+      if(e.key==="Escape"||e.key==="Esc"){ e.preventDefault(); close(); return; }
+      if(e.key==="Tab"){
+        var f=Array.prototype.filter.call(d.querySelectorAll("button:not([disabled]),textarea:not([disabled])"),function(n){return n.offsetParent!==null||n.getClientRects().length;});
+        if(!f.length) return;
+        var first=f[0],last=f[f.length-1];
+        if(e.shiftKey&&(document.activeElement===first||!d.contains(document.activeElement))){e.preventDefault();last.focus();}
+        else if(!e.shiftKey&&(document.activeElement===last||!d.contains(document.activeElement))){e.preventDefault();first.focus();}
+      }
+    });
+    d._open=open;
+  }
+  function openReport(id){ ensureReportModal(); $("reportModal")._open(id); }
 
   /* ---------- 启动 ---------- */
   if(!sb){

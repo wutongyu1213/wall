@@ -180,6 +180,8 @@ main{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 /* 3) 隐藏行说明：让老师一眼知道「这条已经拿不回来了」 */
 .post-hidden-note{font-size:12px;color:#b06a00;background:#fff6e6;border:1px solid #f2d9a8;
   border-radius:8px;padding:6px 9px;margin-top:6px;line-height:1.6}
+
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
 <!-- 液态玻璃主题层：放在所有内联样式之后，确保逐层覆盖且不改变布局 -->
 <link rel="stylesheet" href="assets/glass.css?v=1">
@@ -770,10 +772,27 @@ async function loadReports(){
   wrap.innerHTML="";
   pend.forEach(function(r){
     const w=(j.wall_ctx&&j.wall_ctx[r.wall_id])||null;
+    const isLost=!!(w&&(w.love_tag==="寻物"||w.love_tag==="招领"));
+    const m=(w&&w.lost_meta&&typeof w.lost_meta==="object")?w.lost_meta:{};
+    const kindLabel=isLost?(w.love_tag+"启事"):"表白帖";
+    let ctx='';
+    if(w){
+      if(isLost){
+        const parts=[];
+        if(m.item)parts.push('<b>'+esc(String(m.item))+'</b>');
+        if(m.place)parts.push('📍 '+esc(String(m.place)));
+        if(m.desc)parts.push('「'+esc(String(m.desc).slice(0,60))+'」');
+        if(m.contact)parts.push('联系方式：'+esc(String(m.contact)));
+        ctx='<div class="d" style="border-left:3px solid var(--line);padding-left:8px;margin-top:4px">被举报：<span class="tag">'+esc(w.love_tag)+'</span> '+esc(w.nickname||"匿名")+(parts.length?' · '+parts.join(' · '):'')+' <span class="tag">当前 '+esc(w.status||"?")+'</span></div>';
+      } else {
+        ctx='<div class="d" style="border-left:3px solid var(--line);padding-left:8px;margin-top:4px">被举报：'+esc(w.target_name||"")+' —「'+esc((w.love_msg||"").slice(0,60))+'」 <span class="tag">当前 '+esc(w.status||"?")+'</span></div>';
+      }
+    } else {
+      ctx='<div class="d" style="color:#b58ea0">（被举报帖已不存在，可直接驳回）</div>';
+    }
     const div=document.createElement("div");div.className="card";
-    div.innerHTML='<div class="t">#'+Number(r.id||0)+' · 举报 表白帖 #'+Number(r.wall_id||0)+' <span class="tag pend">待处理</span></div>'+
-      '<div class="d">举报理由：'+esc(r.detail||r.reason||"（未填写）")+'</div>'+
-      (w?'<div class="d" style="border-left:3px solid var(--line);padding-left:8px;margin-top:4px">被举报：'+esc(w.target_name||"")+' —「'+esc((w.love_msg||"").slice(0,60))+'」 <span class="tag">当前 '+esc(w.status||"?")+'</span></div>':'<div class="d" style="color:#b58ea0">（被举报帖已不存在，可直接驳回）</div>')+
+    div.innerHTML='<div class="t">#'+Number(r.id||0)+' · 举报 '+kindLabel+' #'+Number(r.wall_id||0)+' <span class="tag pend">待处理</span></div>'+
+      '<div class="d">举报理由：'+esc(r.detail||r.reason||"（未填写）")+'</div>'+ctx+
       '<div class="acts"><button class="btn sm" onclick="reportRes('+Number(r.id||0)+',\'hide_post\')">🚫 隐藏</button><button class="btn dgr sm" onclick="reportRes('+Number(r.id||0)+',\'delete_post\')">🗑 删除</button><button class="btn sm" onclick="reportRes('+Number(r.id||0)+',\'dismiss\')">驳回</button></div>';
     wrap.appendChild(div);
   });

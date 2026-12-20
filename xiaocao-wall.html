@@ -158,6 +158,23 @@ body.dark .skel-ph{background:rgba(255,255,255,.06)}
 body.dark .skel-line{background:rgba(255,255,255,.12)}
 .skel-line.t1{width:40%;margin-top:0}.skel-line.t2{width:72%}.skel-line.t3{width:52%}
 @media (max-width:820px){input,select,textarea{font-size:16px!important}}
+
+/* ③ 搜索 / 排序 / 班级标签 */
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.search-box{flex:1;min-width:200px;position:relative}
+.search-box input{width:100%;box-sizing:border-box;padding:11px 14px;border-radius:999px;border:1.5px solid var(--line);font-size:.9rem;background:var(--card);color:var(--ink);outline:none;transition:.18s}
+.search-box input:focus{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 14%,transparent)}
+.sort-group{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px}
+.sort-btn{border:0;background:transparent;color:var(--muted);font-size:.82rem;font-weight:700;padding:7px 14px;border-radius:999px;cursor:pointer;transition:.18s;white-space:nowrap}
+.sort-btn.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 30%,transparent)}
+.sort-btn:focus-visible,.search-box input:focus-visible,.clear-search:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.limit-hint{margin:0 0 12px;padding:9px 14px;border-radius:12px;background:color-mix(in srgb,var(--accent) 7%,var(--card));border:1px dashed var(--line);color:var(--muted);font-size:.8rem;line-height:1.6}
+.match-hint{margin:0 0 10px;color:var(--muted);font-size:.84rem}
+.match-hint b{color:var(--accent)}
+.tag-class{display:inline-block;margin-left:4px;font-size:.68rem;font-weight:700;color:var(--accent2);background:color-mix(in srgb,var(--accent) 10%,transparent);padding:1px 8px;border-radius:999px;vertical-align:middle}
+.no-match{padding:36px 16px;line-height:2}
+.clear-search{border:1px solid var(--line);background:var(--card);color:var(--accent2);font-size:.82rem;font-weight:700;padding:6px 14px;border-radius:999px;cursor:pointer;margin-left:6px}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
 <!-- 液态玻璃主题层：放在所有内联样式之后，确保逐层覆盖且不改变布局 -->
 <link rel="stylesheet" href="assets/glass.css?v=2">
@@ -176,7 +193,7 @@ body.dark .skel-line{background:rgba(255,255,255,.12)}
 </footer>
 <script src="assets/announce.js?v=2"></script>
 <script>window.WALL_CFG={key:'wall_xiaocao',title:'🌿 校草之墙',accent:'blue'}</script>
-<script src="wall-common.js?v=11"></script>
+<script src="wall-common.js?v=12"></script>
 <button class="dark-toggle" id="darkToggle" aria-label="切换深色">🌙</button>
 <script>(function(){var d=localStorage.getItem("wallDark")==="1";document.body.classList.toggle("dark",d);var b=document.getElementById("darkToggle");if(!b)return;b.textContent=d?"☀️":"🌙";b.onclick=function(){var x=document.body.classList.toggle("dark");localStorage.setItem("wallDark",x?"1":"0");b.textContent=x?"☀️":"🌙"};})();</script>
 <script src="assets/bgm.js?v=2"></script>

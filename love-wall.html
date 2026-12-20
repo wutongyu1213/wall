@@ -351,6 +351,11 @@ body.dark #toTop{background:rgba(42,16,24,.9);color:#ff8fa3;border-color:rgba(25
 /* 触屏高亮与滚动回弹收敛：微信/iOS 里更稳 */
 *{-webkit-tap-highlight-color:transparent}
 body{overscroll-behavior-y:contain;-webkit-text-size-adjust:100%}
+/* [R15] 草稿恢复提示条 */
+.draft-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 4px;padding:9px 12px;border-radius:12px;background:#fff7e6;border:1px dashed #f0c36d;color:#8a5a00;font-size:12.5px;line-height:1.5}
+.draft-bar[hidden]{display:none}
+.draft-bar button{border:1px solid #f0c36d;background:#fff;color:#8a5a00;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer;min-height:32px}
+.draft-bar button:focus-visible{outline:2px solid #c4002a;outline-offset:2px}
 </style>
 <!-- 液态玻璃主题层：放在所有内联样式之后，确保逐层覆盖且不改变布局 -->
 <link rel="stylesheet" href="assets/glass.css?v=2">
@@ -565,6 +570,7 @@ body.dark .reason-acts button{background:#241a1f;border-color:#3a2a32;color:#f6e
     </div>
     <textarea id="inMsg" placeholder="在这里写下你想说的话…" maxlength="200"></textarea>
     <div class="msg-count" id="msgCount" aria-live="polite">0/200</div>
+    <div class="draft-bar" id="draftBar" hidden role="status" aria-live="polite"><span>📝 已恢复上次没发完的草稿</span><button type="button" id="draftClear">清空草稿</button></div>
     <div class="chips" id="quickChips">
       <span class="chip">我喜欢你 ❤</span>
       <span class="chip">遇见你真好</span>
@@ -1336,38 +1342,124 @@ async function checkMine(){
   }
   if(msgEl){ msgEl.addEventListener("input",updCount); updCount(); }
 
-  /* 2) 草稿：切微信 / 误触返回 / 锁屏杀进程都不丢 */
+  /* 2) 草稿：切微信 / 误触返回 / 锁屏杀进程都不丢；文字、收件人、选项、匿名、礼物都保存 */
+  var yearEl=document.getElementById("inYear");
+  var clsEl=document.getElementById("inClass");
+  var tagEl=document.getElementById("inTag");
+  var fromEl=document.getElementById("inFrom");
+  var toGEl=document.getElementById("inToG");
+  var anonEl=document.getElementById("inAnon");
+  var consEl=document.getElementById("inConsent");
+  var giftGrid=document.getElementById("giftGrid");
+  var draftBarEl=document.getElementById("draftBar");
+  var draftClearEl=document.getElementById("draftClear");
+  var DEFAULTS={year:yearEl?yearEl.value:"",cls:clsEl?clsEl.value:"",tag:tagEl?tagEl.value:"",fromG:fromEl?fromEl.value:"",toG:toGEl?toGEl.value:""};
   var saveTimer=null;
+
+  function activeGiftBtn(){
+    return giftGrid?giftGrid.querySelector(".gift-btn.on"):null;
+  }
+  function currentDraft(){
+    var g=activeGiftBtn();
+    return {
+      msg:msgEl?msgEl.value:"",
+      to:toEl?toEl.value:"",
+      name:nameEl?nameEl.value:"",
+      anon:!!(anonEl&&anonEl.checked),
+      year:yearEl?yearEl.value:"",
+      cls:clsEl?clsEl.value:"",
+      tag:tagEl?tagEl.value:"",
+      fromG:fromEl?fromEl.value:"",
+      toG:toGEl?toGEl.value:"",
+      gift:g?(g.dataset.gift||""):"",
+      ts:Date.now()
+    };
+  }
+  function hasContent(d){
+    return !!((d.msg||"").trim()||(d.to||"").trim()||(d.name||"").trim()||d.anon||d.gift||
+      d.year!==DEFAULTS.year||d.cls!==DEFAULTS.cls||d.tag!==DEFAULTS.tag||d.fromG!==DEFAULTS.fromG||d.toG!==DEFAULTS.toG);
+  }
+  function hideDraftBar(){ if(draftBarEl) draftBarEl.hidden=true; }
   function saveDraft(){
     try{
-      var d={msg:msgEl?msgEl.value:"",to:toEl?toEl.value:"",name:nameEl?nameEl.value:"",ts:Date.now()};
-      if((d.msg||"").trim()||(d.to||"").trim()||(d.name||"").trim()){
+      var d=currentDraft();
+      if(hasContent(d)){
         localStorage.setItem(DRAFT_KEY,JSON.stringify(d));
       }else{
         localStorage.removeItem(DRAFT_KEY);
+        hideDraftBar();
       }
     }catch(e){}
   }
   function onEdit(){ clearTimeout(saveTimer); saveTimer=setTimeout(saveDraft,400); }
   [msgEl,toEl,nameEl].forEach(function(el){ if(el) el.addEventListener("input",onEdit); });
+  [yearEl,clsEl,tagEl,fromEl,toGEl].forEach(function(el){ if(el) el.addEventListener("change",onEdit); });
+  if(anonEl) anonEl.addEventListener("change",onEdit);
+  if(giftGrid) giftGrid.addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest(".gift-btn"):null;
+    if(b) onEdit();
+  });
 
+  function setSel(el,v){
+    if(!el||v==null) return false;
+    v=String(v);
+    for(var i=0;i<el.options.length;i++){
+      if(el.options[i].value===v){ el.value=v; return true; }
+    }
+    return false;
+  }
   function restoreDraft(){
     try{
       var raw=localStorage.getItem(DRAFT_KEY); if(!raw) return;
-      var d=JSON.parse(raw); if(!d) return;
+      var d=JSON.parse(raw); if(!d||typeof d!=="object") return;
       if(Date.now()-(d.ts||0)>7*86400000){ localStorage.removeItem(DRAFT_KEY); return; }
       var restored=false;
-      if(d.msg&&msgEl){ msgEl.value=d.msg; restored=true; }
-      if(d.to&&toEl){ toEl.value=d.to; restored=true; }
-      if(d.name&&nameEl){ nameEl.value=d.name; restored=true; }
-      if(restored){ updCount(); toast("已恢复上次没发完的内容"); }
+      if(typeof d.msg==="string"&&d.msg&&msgEl){ msgEl.value=d.msg; restored=true; }
+      if(typeof d.to==="string"&&d.to&&toEl){ toEl.value=d.to; restored=true; }
+      if(typeof d.name==="string"&&d.name&&nameEl){ nameEl.value=d.name; restored=true; }
+      if(d.anon&&anonEl){ anonEl.checked=true; restored=true; }
+      if(setSel(yearEl,d.year)) restored=true;
+      if(setSel(clsEl,d.cls)) restored=true;
+      if(setSel(tagEl,d.tag)) restored=true;
+      if(setSel(fromEl,d.fromG)) restored=true;
+      if(setSel(toGEl,d.toG)) restored=true;
+      if(typeof d.gift==="string"&&d.gift&&giftGrid){
+        var btns=giftGrid.querySelectorAll(".gift-btn");
+        for(var i=0;i<btns.length;i++){
+          if(btns[i].dataset.gift===d.gift){
+            if(!btns[i].classList.contains("on")) btns[i].click();
+            restored=true; break;
+          }
+        }
+      }
+      if(restored){
+        updCount();
+        if(draftBarEl) draftBarEl.hidden=false;
+        toast("已恢复上次没发完的内容");
+      }
     }catch(e){}
   }
   function clearDraft(){
     try{ localStorage.removeItem(DRAFT_KEY); }catch(e){}
     if(msgEl){ msgEl.value=""; }
+    if(toEl){ toEl.value=""; }
+    if(nameEl){ nameEl.value=""; }
+    if(anonEl){ anonEl.checked=false; }
+    if(consEl){ consEl.checked=false; }
+    setSel(yearEl,DEFAULTS.year);
+    setSel(clsEl,DEFAULTS.cls);
+    setSel(tagEl,DEFAULTS.tag);
+    setSel(fromEl,DEFAULTS.fromG);
+    setSel(toGEl,DEFAULTS.toG);
+    var g=activeGiftBtn(); if(g) g.click();
     updCount();
+    hideDraftBar();
   }
+  if(draftClearEl) draftClearEl.addEventListener("click",function(){
+    clearDraft();
+    toast("已清空草稿");
+    if(msgEl) msgEl.focus();
+  });
   window.__wallDraft={restore:restoreDraft,clear:clearDraft,save:saveDraft};
   if(document.readyState==="loading"){ document.addEventListener("DOMContentLoaded",restoreDraft); }
   else { restoreDraft(); }
@@ -1418,6 +1510,101 @@ async function checkMine(){
   ['pointerdown','touchstart','keydown','scroll'].forEach(function(ev){
     document.addEventListener(ev,firstTouch,{once:true,passive:true});
   });
+})();
+</script>
+<script>
+/* ===== [R15-A11Y] 弹窗无障碍：role=dialog / aria-modal / 焦点进入与归还 / Esc 关闭 / Tab 焦点陷阱 ===== */
+(function(){
+  var MAP={posterModal:"#closePoster",noticeModal:"#noticeCancel",giftQModal:"#giftQClose",mineModal:"[data-mclose]",reasonModal:"[data-rcancel]"};
+  var FOCUSABLE='a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  var active=null, lastFocus=null;
+
+  function isVisible(n){
+    if(!n||n.hasAttribute("hidden")||n.getAttribute("aria-hidden")==="true") return false;
+    return n.offsetParent!==null||n.getClientRects().length>0;
+  }
+  function focusables(el){
+    var list=el.querySelectorAll(FOCUSABLE), out=[];
+    for(var i=0;i<list.length;i++){ if(isVisible(list[i])) out.push(list[i]); }
+    return out;
+  }
+  function tryFocus(n){
+    if(!n) return;
+    try{ n.focus({preventScroll:true}); }catch(e){ try{ n.focus(); }catch(_){} }
+  }
+  function onOpen(el,id){
+    if(active===el) return;
+    if(!active) lastFocus=document.activeElement;
+    active=el;
+    el.setAttribute("role","dialog");
+    el.setAttribute("aria-modal","true");
+    if(!el.hasAttribute("aria-label")&&!el.hasAttribute("aria-labelledby")){
+      var h=el.querySelector("h2,h3,h4,.title,.modal-title");
+      if(h){
+        if(!h.id) h.id="a11yTitle_"+id;
+        el.setAttribute("aria-labelledby",h.id);
+      }else{
+        el.setAttribute("aria-label","对话框");
+      }
+    }
+    setTimeout(function(){
+      if(active!==el) return;
+      var f=focusables(el);
+      var pref=el.querySelector(MAP[id]);
+      var target=(pref&&f.indexOf(pref)>=0)?pref:(f[0]||el);
+      if(target===el&&!el.hasAttribute("tabindex")) el.setAttribute("tabindex","-1");
+      tryFocus(target);
+    },30);
+  }
+  function onClose(el){
+    if(active!==el) return;
+    active=null;
+    var prev=lastFocus; lastFocus=null;
+    if(prev&&prev!==document.body&&prev!==document.documentElement&&document.contains(prev)&&typeof prev.focus==="function"){
+      tryFocus(prev);
+    }
+  }
+  function scan(){
+    Object.keys(MAP).forEach(function(id){
+      var el=document.getElementById(id);
+      if(!el) return;
+      if(el.classList.contains("show")){
+        if(active!==el) onOpen(el,id);
+      }else if(active===el){
+        onClose(el);
+      }
+    });
+  }
+
+  document.addEventListener("keydown",function(e){
+    if(!active) return;
+    var key=e.key;
+    if(key==="Escape"||key==="Esc"){
+      e.preventDefault();
+      if(e.stopPropagation) e.stopPropagation();
+      var c=active.querySelector(MAP[active.id]);
+      if(c&&typeof c.click==="function"){ c.click(); }
+      else { active.classList.remove("show"); }
+      return;
+    }
+    if(key==="Tab"){
+      var f=focusables(active);
+      if(!f.length){ e.preventDefault(); tryFocus(active); return; }
+      var first=f[0], last=f[f.length-1], cur=document.activeElement;
+      var inside=active.contains(cur);
+      if(e.shiftKey){
+        if(!inside||cur===first||cur===active){ e.preventDefault(); tryFocus(last); }
+      }else{
+        if(!inside||cur===last||cur===active){ e.preventDefault(); tryFocus(first); }
+      }
+    }
+  },true);
+
+  if(typeof MutationObserver!=="undefined"){
+    var mo=new MutationObserver(function(){ scan(); });
+    mo.observe(document.body,{subtree:true,attributes:true,attributeFilter:["class"],childList:true});
+  }
+  scan();
 })();
 </script>
 </body>

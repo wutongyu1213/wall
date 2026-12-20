@@ -79,6 +79,7 @@
   function markVoted(id){ const a=votedIds(); if(!a.includes(id)){ a.push(id); localStorage.setItem('wallVoted_'+KIND, JSON.stringify(a)); } }
 
   let people=[]; let loadErr=false; let loading=true;
+  var sortMode='hot', query='', searchTimer=null;
 
   /* ---- 拉候选人（云端，带 try/catch + 超时兜底，失败可重试） ---- */
   var loadLock=0;
@@ -131,7 +132,7 @@
   }
 
   /* ---- 上传照片 → Storage 桶 wall-photos → 写 wall_candidates ---- */
-  async function uploadAndAdd(name,msg,file,autoReview,aiReview){
+  async function uploadAndAdd(name,msg,file,autoReview,aiReview,classNo){
     const s=getSB(); if(!s){ tip('云端未连接'); return false; }
     const uk=userKey();
     /* [R5-PRIV] 文件名不再内嵌 u_key（设备指纹）。
@@ -144,7 +145,7 @@
     /* 桶已私有：库里只存稳定相对路径 path，显示时由 signPhotos 客户端签名 */
     /* 切换到 fn_wall_candidate_add RPC：服务端校验 + 限流 + 防破图（PostgREST 需显式传全 6 个参数名） */
     const {data:cand,error:insErr}=await s.rpc('fn_wall_candidate_add',{
-      p_kind:KIND, p_nickname:(name||'匿名'), p_class_no:'',
+      p_kind:KIND, p_nickname:(name||'匿名'), p_class_no:String(classNo||'').trim().slice(0,12),
       p_photo_url:path, p_msg:(msg||''), p_user_key:uk, p_ip:wallIp(), p_auto_review:(autoReview||''), p_ai_review:(aiReview&&aiReview.ok===true)?aiReview:null
     });
     if(insErr){ console.error(insErr); tip('提交失败：'+insErr.message); return false; }
@@ -230,6 +231,7 @@
 
   /* ---- XSS 转义 ---- */
   function esc(s){ return (s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]}); }
+  function tsOf(p){ var t=p&&p.created_ts; if(typeof t==='number') return t; var d=Date.parse(t); if(!isNaN(d)) return d; var n=Number(t); return isNaN(n)?0:n; }
 
   /* ---- 导航（与 4 页统一 .nav 风格一致） ---- */
   function nav(){
@@ -266,6 +268,20 @@
   function render(){
     const app=document.getElementById('app'); if(!app) return;
     const myVotes=votedIds();
+    const q=query.trim().toLowerCase();
+    const ranked=people.map(function(p,i){ return {p:p, rank:i+1}; });
+    const view=ranked.filter(function(o){
+      if(!q) return true;
+      var p=o.p;
+      var hay=((p.nickname||'')+' '+(p.class_no||'')+' '+(p.msg||'')).toLowerCase();
+      return q.split(/\s+/).every(function(w){ return hay.indexOf(w)>=0; });
+    }).sort(function(a,b){
+      if(sortMode==='new'){
+        var ta=tsOf(a.p), tb=tsOf(b.p);
+        return tb-ta || a.rank-b.rank;
+      }
+      return a.rank-b.rank;
+    });
     let h='<div class="wrap">';
     const navR=nav();
     if(!navR.existed){
@@ -277,11 +293,11 @@
     h+='<header class="hero"><h1>'+esc(C.title||'校园墙')+'</h1><p class="hero-sub">全校实时共享 · 每人一票 · 文明投票</p></header>';
     // 统计
     const total=people.reduce(function(s,p){return s+(p.like_count||0);},0);
-    h+='<div class="stats"><span>📸 候选人 '+people.length+'</span><span>🗳️ 累计 '+total+' 票</span><span>☁️ 全校实时共享</span></div>';
+    h+='<div class="stats"><span>📸 候选人 '+(q?view.length+' / '+people.length:people.length)+'</span><span>🗳️ 累计 '+total+' 票</span><span>☁️ 全校实时共享</span></div>';
     // 上传（匿名也可传，带昵称/一句话）
     h+='<div class="panel">'
       +'<h3>📷 上传'+esc(C.title)+'照片（全校可见）</h3>'
-      +'<div class="row"><input id="upName" maxlength="12" placeholder="* 请填写真实姓名"><input id="upMsg" maxlength="40" placeholder="一句话介绍（可选）"></div>'
+      +'<div class="row"><input id="upName" maxlength="12" placeholder="* 请填写真实姓名"><input id="upClass" maxlength="12" placeholder="班级（可选，如 高一(3)班）"><input id="upMsg" maxlength="40" placeholder="一句话介绍（可选）"></div>'
       +'<div id="upDrop" class="up-drop"><input id="upFile" type="file" accept="image/*" multiple class="up-file"><div id="upHint">点选或拖拽照片到这里<br><small>支持 JPG / PNG / WEBP · 每张≤15MB · 每次最多 3 张 · 自动压缩 + 预审</small></div><div id="upPrev"></div></div>'
       +'<div id="upProg"><i></i></div>'
       +'<div class="row"><button class="btn" id="upGo">上传（自动压缩 + 预审）</button></div>'
@@ -297,10 +313,22 @@
     } else if(people.length===0){
       h+='<div class="empty">还没有候选人，上传第一张吧 ☝️</div>';
     } else {
+      h+='<div class="toolbar">'
+        +'<div class="search-box"><input id="candSearch" type="search" value="'+esc(query)+'" placeholder="搜索姓名 / 班级 / 一句话" aria-label="搜索候选人" autocomplete="off"></div>'
+        +'<div class="sort-group" role="group" aria-label="排序方式">'
+        +'<button type="button" class="sort-btn'+(sortMode==='hot'?' on':'')+'" data-sort="hot" aria-pressed="'+(sortMode==='hot'?'true':'false')+'">🔥 人气榜</button>'
+        +'<button type="button" class="sort-btn'+(sortMode==='new'?' on':'')+'" data-sort="new" aria-pressed="'+(sortMode==='new'?'true':'false')+'">🆕 最新</button>'
+        +'</div></div>';
+      if(people.length>=200) h+='<div class="limit-hint">📌 人气榜仅加载前 200 位候选人，搜索与排序范围限于这 200 位；想让 TA 被更多人看到？多投票帮 TA 冲榜。</div>';
+      if(q) h+='<div class="match-hint">找到 <b>'+view.length+'</b> 位匹配「'+esc(query.trim())+'」的候选人</div>';
+      if(!view.length){
+        h+='<div class="empty no-match">没有匹配的候选人，换个关键词试试 <button type="button" class="clear-search" id="clearSearch">清空搜索</button></div>';
+      } else {
       h+='<div class="grid">';
-      people.forEach(function(p,i){
+      view.forEach(function(o){
+        const p=o.p;
         const c=p.like_count||0;
-        const rank=i+1;
+        const rank=o.rank;
         const medal=rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':'#'+rank;
         const done=myVotes.includes(p.id);
         const noPhoto=!p._src;
@@ -315,18 +343,18 @@
           +'<div class="ph" data-cid="'+p.id+'" data-nm="'+esc(p.nickname||'')+'">'+phHTML+'<span class="medal">'+medal+'</span>'+(p._photos&&p._photos.length?'<span class="ph-more">+'+p._photos.length+'</span>':'')+'</div>'
           +thumbsHTML
           +'<div class="body">'
-          +'<div class="nm">'+esc(p.nickname||'匿名')+(p._photos&&p._photos.length?' <span class="tag-photo">'+(p._photos.length+1)+' 张照片</span>':'')+'</div>'
+          +'<div class="nm">'+esc(p.nickname||'匿名')+(p.class_no?' <span class="tag-class">'+esc(p.class_no)+'</span>':'')+(p._photos&&p._photos.length?' <span class="tag-photo">'+(p._photos.length+1)+' 张照片</span>':'')+'</div>'
           +(p.msg?'<div class="ms">'+esc(p.msg)+'</div>':'')
           +'<div class="vf"><div class="vf-btns"><button class="vote '+(done?'done':'')+'" data-vote="'+p.id+'" aria-pressed="'+(done?'true':'false')+'" aria-label="给'+esc(p.nickname||'这位同学')+'投票，当前 '+c+' 票" '+((done||p.voting_on===false)?'disabled':'')+'>'+(p.voting_on===false?'投票已关闭':(done?'已投':'投票'))+'</button>'
           +'<button class="vote appeal" data-appeal="'+p.id+'" aria-label="对本条照片提出申诉">申诉</button></div>'
           +'<span class="ct">'+c+' 票</span></div>'
           +'</div>'
-          
           +'</div>';
       });
       h+='</div>';
+      }
     }
-    h+='<div class="note center" id="ipNote"></div></div>';
+    h+='<div class="note center" id="ipNote" role="status" aria-live="polite"></div></div>';
     app.innerHTML=h;
     bind();
   }
@@ -361,8 +389,8 @@
       upDrop.addEventListener('drop',function(e){ var fl=e.dataTransfer&&e.dataTransfer.files; if(fl&&fl.length){ showPrevs(fl); try{var dt=new DataTransfer(); Array.from(fl).slice(0,3).forEach(function(f){dt.items.add(f);}); upFile.files=dt.files;}catch(_){} } });
     }
     if(up){ up.onclick=function(){
-      var nmEl=document.getElementById('upName'), msgEl=document.getElementById('upMsg');
-      var nm=nmEl?nmEl.value.trim():'', msg=msgEl?msgEl.value.trim():'';
+      var nmEl=document.getElementById('upName'), msgEl=document.getElementById('upMsg'), clsEl=document.getElementById('upClass');
+      var nm=nmEl?nmEl.value.trim():'', msg=msgEl?msgEl.value.trim():'', cls=clsEl?clsEl.value.trim():'';
       if(!nm){ tip('请填写真实姓名（必填）'); if(nmEl)nmEl.focus(); return; }
       var files=upFile?upFile.files:null;
       if(files&&files.length){ selFiles=Array.from(files).slice(0,3); showPrevs(files); }
@@ -378,7 +406,7 @@
             var aiRes=(ai&&ai.ok===true)?ai:null;
             if(aiRes&&aiRes.autoReview!=='pass')autoReview='review';
             return fileToBlob(f,720).then(function(blob){
-              return uploadAndAdd(nm,msg,blob,autoReview,aiRes);
+              return uploadAndAdd(nm,msg,blob,autoReview,aiRes,cls);
             }).then(function(){ done++; prog((done/n)*100); }).catch(function(e){ done++; prog((done/n)*100); tip('第'+(ix+1)+'张上传出错：'+(e&&e.message||e)); });
           });
         }).catch(function(e){ done++; prog((done/n)*100); });
@@ -390,6 +418,21 @@
         loadCands().then(function(){ render(); }).catch(function(){ render(); });
       });
     }; }
+    /* ③ 搜索 / 排序（纯前端，作用于已加载的 people） */
+    const searchEl=document.getElementById('candSearch');
+    if(searchEl){
+      var composing=false;
+      var applySearch=function(){ clearTimeout(searchTimer); searchTimer=setTimeout(function(){ query=searchEl.value; render(); var el=document.getElementById('candSearch'); if(el&&query){ el.focus(); try{el.setSelectionRange(el.value.length,el.value.length);}catch(_){} } },180); };
+      searchEl.addEventListener('compositionstart',function(){ composing=true; });
+      searchEl.addEventListener('compositionend',function(){ composing=false; applySearch(); });
+      searchEl.addEventListener('input',function(){ if(composing)return; applySearch(); });
+      searchEl.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); clearTimeout(searchTimer); query=searchEl.value; render(); var el=document.getElementById('candSearch'); if(el){ el.focus(); try{el.setSelectionRange(el.value.length,el.value.length);}catch(_){}} } });
+    }
+    document.querySelectorAll('[data-sort]').forEach(function(b){
+      b.onclick=function(){ var m=b.getAttribute('data-sort'); if(m&&m!==sortMode){ sortMode=m; render(); } };
+    });
+    const cs=document.getElementById('clearSearch');
+    if(cs) cs.onclick=function(){ query=''; render(); var el=document.getElementById('candSearch'); if(el) el.focus(); };
     /* P3：卡片照片缩略条 —— 点击缩略图换主图 */
     document.querySelectorAll('.card[data-multi] .ph-thumb').forEach(function(t){
       t.onclick=function(){
